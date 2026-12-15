@@ -7,6 +7,7 @@ import { AdminPaintShadesManager } from './AdminPaintShadesManager';
 import { formatSupabaseError } from '../services/supabaseService';
 import { parseNumericPrice, calculateDiscountPercentage, calculateSavingsAmount, formatPakistaniPrice } from '../utils/pricingUtils';
 import { isPaintCategory, isPaintProduct } from '../utils/paintShadeUtils';
+import { normalizeRawImagePath } from '../utils/imageUtils';
 
 interface AdminProductModalProps {
   product: Product | null; // null for creating new product
@@ -32,7 +33,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
     name: '',
     category: categories[0]?.name || 'Sanitaryware',
     categoryId: categories[0]?.id || 'bathroom-accessories',
-    image: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
+    image: '',
     description: '',
     price: 'PKR Call for Price',
     features: ['High Durability', '10 Year Warranty'],
@@ -551,7 +552,8 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
     e.preventDefault();
     if (!formData.name || !formData.categoryId) return;
 
-    const mainImg = uploadedImages.length > 0 ? uploadedImages[0] : (formData.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80');
+    const normalizedGallery = uploadedImages.map(u => normalizeRawImagePath(u)).filter(Boolean);
+    const mainImg = normalizedGallery.length > 0 ? normalizedGallery[0] : (normalizeRawImagePath(formData.image) || '');
 
     const parsedFeatures = featuresInput
       .split('\n')
@@ -663,7 +665,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
       category: formData.category || 'Sanitaryware',
       categoryId: formData.categoryId || categories[0]?.id || 'bathroom-accessories',
       image: mainImg,
-      images: uploadedImages,
+      images: normalizedGallery,
       description: formData.description || 'Premium building material and sanitaryware.',
       price: formData.isPriceOnRequest ? 'Price on Request' : (formData.price || 'Call for Price'),
       salePrice: saleEnabled && salePrice ? salePrice.trim() : undefined,

@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { markSupabaseStorageBlocked } from '../utils/imageUtils';
 
 // Safe static access to Vite environment variables (statically replaced by Vite during build)
 const metaEnv = typeof import.meta !== 'undefined' ? (import.meta as any).env || {} : {};
@@ -243,11 +244,55 @@ export const resilientSupabaseAuthStorage = {
   }
 };
 
+let supabaseQuotaBlockedUntil = 0;
+
+export function isSupabaseQuotaExceeded(): boolean {
+  return Date.now() < supabaseQuotaBlockedUntil;
+}
+
+export function markSupabaseQuotaExceeded(cooldownMs: number = 60_000): void {
+  const next = Date.now() + Math.max(5_000, cooldownMs);
+  if (next > supabaseQuotaBlockedUntil) {
+    supabaseQuotaBlockedUntil = next;
+  }
+  markSupabaseStorageBlocked(Math.max(120_000, cooldownMs));
+}
+
 function createSupabaseInstance(url: string, key: string, isReal: boolean): SupabaseClient {
   const strictBaseUrl = normalizeSupabaseUrl(url);
-  const safeFetch = typeof window !== 'undefined' && window.fetch 
+  const baseFetch = typeof window !== 'undefined' && window.fetch
     ? (input: any, init?: any) => window.fetch(input, init)
     : (typeof fetch !== 'undefined' ? (input: any, init?: any) => fetch(input, init) : undefined);
+
+  const safeFetch = baseFetch
+    ? async (input: any, init?: any): Promise<Response> => {
+        const reqUrl = typeof input === 'string' ? input : (input?.url || '');
+        const isAuthCall = reqUrl.includes('/auth/v1/');
+        const isStorageUpload = reqUrl.includes('/storage/v1/') && (init?.method || 'GET').toUpperCase() !== 'GET';
+
+        if (!isAuthCall && isSupabaseQuotaExceeded()) {
+          return new Response(
+            JSON.stringify({ message: 'Supabase egress quota exceeded (cooldown active)', code: '402' }),
+            { status: 402, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const timeoutMs = isStorageUpload ? 20_000 : 10_000;
+        const canAbort = typeof AbortController !== 'undefined' && !init?.signal;
+        const controller = canAbort ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+        try {
+          const res = await baseFetch(input, controller ? { ...init, signal: controller.signal } : init);
+          if (res.status === 402) {
+            markSupabaseQuotaExceeded(60_000);
+          }
+          return res;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+    : undefined;
 
   try {
     return createClient(strictBaseUrl, key, {

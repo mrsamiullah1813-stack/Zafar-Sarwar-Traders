@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ProductCategory } from '../types';
 import { getCategorySlug } from '../utils/slugUtils';
 import { Grid, ChevronRight, Layers } from 'lucide-react';
+import { resolveSectionImage, getSectionFallbackCandidates, handleImageError } from '../utils/imageUtils';
 
 interface MobileCategoryScrollProps {
   categories: ProductCategory[];
@@ -16,9 +17,27 @@ export const MobileCategoryScroll: React.FC<MobileCategoryScrollProps> = ({
   onNavigateToCategories,
   activeCategoryId
 }) => {
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+    return window.matchMedia('(max-width: 767px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const update = () => setIsMobileViewport(mq.matches);
+    update();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', update);
+      return () => mq.removeEventListener('change', update);
+    }
+    mq.addListener(update);
+    return () => mq.removeListener(update);
+  }, []);
+
   const safeCategories = Array.isArray(categories) ? categories : [];
 
-  if (safeCategories.length === 0) return null;
+  if (!isMobileViewport || safeCategories.length === 0) return null;
 
   return (
     <div className="md:hidden bg-white border-b border-slate-200/80 shadow-xs select-none">
@@ -60,7 +79,17 @@ export const MobileCategoryScroll: React.FC<MobileCategoryScrollProps> = ({
         {/* Categories items */}
         {safeCategories.map((cat) => {
           const isActive = activeCategoryId === cat.id;
-          const displayImage = cat.iconImage || cat.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=200&q=80';
+          const displayImage = resolveSectionImage(
+            cat.iconImage || cat.image,
+            'category',
+            cat.name,
+            cat.name,
+            [cat.image].filter(Boolean) as string[]
+          );
+          const fallbacks = [
+            ...(cat.image ? [cat.image] : []),
+            ...getSectionFallbackCandidates('category', cat.name, cat.name),
+          ];
 
           return (
             <button
@@ -77,14 +106,14 @@ export const MobileCategoryScroll: React.FC<MobileCategoryScrollProps> = ({
                 }`}
               >
                 <img
+                  key={`${cat.id}-${displayImage}`}
                   src={displayImage}
                   alt={cat.name}
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover rounded-xl"
-                  loading="lazy"
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    target.src = 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=200&q=80';
-                  }}
+                  loading="eager"
+                  decoding="async"
+                  onError={(e) => handleImageError(e, cat.name, cat.name, fallbacks, 'category')}
                 />
                 {cat.badge && (
                   <span className="absolute top-0 right-0 px-1 py-0.2 bg-red-600 text-white text-[7.5px] font-black uppercase rounded-bl-md">

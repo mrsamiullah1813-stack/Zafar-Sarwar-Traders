@@ -37,6 +37,7 @@ import {
   StorageFileItem,
   StorageCleanupCandidate
 } from '../services/storageHealthService';
+import { normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface AdminStorageHealthProps {
   onShowToast?: (message: string) => void;
@@ -1118,8 +1119,9 @@ export const AdminStorageHealth: React.FC<AdminStorageHealthProps> = ({ onShowTo
             {fileToDelete.publicUrl && (
               <div className="flex justify-center p-2 bg-slate-950 rounded-xl border border-slate-800">
                 <img
-                  src={fileToDelete.publicUrl}
+                  src={normalizeRawImagePath(fileToDelete.publicUrl)}
                   alt={fileToDelete.name}
+                  onError={(e) => handleImageError(e, 'Storage Preview', fileToDelete.name)}
                   className="max-h-32 object-contain rounded-lg"
                   referrerPolicy="no-referrer"
                 />
@@ -1250,8 +1252,9 @@ export const AdminStorageHealth: React.FC<AdminStorageHealthProps> = ({ onShowTo
             {selectedCleanupCandidate.fileUrl && (
               <div className="flex justify-center p-2 bg-slate-950 rounded-xl border border-slate-800">
                 <img
-                  src={selectedCleanupCandidate.fileUrl}
+                  src={normalizeRawImagePath(selectedCleanupCandidate.fileUrl)}
                   alt={selectedCleanupCandidate.fileName}
+                  onError={(e) => handleImageError(e, 'Payment Receipt', selectedCleanupCandidate.fileName)}
                   className="max-h-36 object-contain rounded-lg"
                   referrerPolicy="no-referrer"
                 />
@@ -1417,8 +1420,9 @@ export const AdminStorageHealth: React.FC<AdminStorageHealthProps> = ({ onShowTo
               <X className="w-5 h-5" />
             </button>
             <img
-              src={previewImage}
+              src={normalizeRawImagePath(previewImage)}
               alt="Storage Preview"
+              onError={(e) => handleImageError(e, 'Storage Preview')}
               className="max-h-[80vh] max-w-full rounded-2xl object-contain shadow-2xl border border-slate-800"
               referrerPolicy="no-referrer"
             />

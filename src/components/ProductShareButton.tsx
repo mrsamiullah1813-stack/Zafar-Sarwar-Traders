@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { Product } from '../types';
 import { getProductSlug } from '../utils/slugUtils';
-import { normalizeProductImage } from '../utils/imageUtils';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 export interface ProductShareButtonProps {
   product: Product;
@@ -37,7 +37,7 @@ export const ProductShareButton: React.FC<ProductShareButtonProps> = ({
   const directUrl = `${PRODUCTION_DOMAIN}/product/${slug}`;
   const productName = product.name || 'Product';
   const categoryName = product.category || 'Sanitaryware & Building Materials';
-  const primaryImage = normalizeProductImage(product.image, categoryName, productName);
+  const primaryImage = resolveProductImage(product);
   const shortDesc = product.shortDescription || (product.description ? product.description.slice(0, 140) : '');
 
   // Close modal when clicking outside
@@ -267,12 +267,12 @@ export const ProductShareButton: React.FC<ProductShareButtonProps> = ({
             {/* Product Snapshot */}
             <div className="p-4 border-b border-slate-100 bg-white flex items-center gap-3">
               <img
+                key={`${product.id}-${primaryImage}`}
                 src={primaryImage}
                 alt={productName}
+                referrerPolicy="no-referrer"
                 className="w-14 h-14 rounded-xl object-cover bg-slate-100 border border-slate-200 shrink-0"
-                onError={(e) => {
-                  (e.target as HTMLElement).style.display = 'none';
-                }}
+                onError={(e) => handleImageError(e, categoryName, productName, getProductImageFallbacks(product), 'product')}
               />
               <div className="min-w-0 flex-1">
                 <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wide">

@@ -3,7 +3,7 @@ import { Search, X, MessageSquare, ArrowRight, Check } from 'lucide-react';
 import { Product, ProductCategory, BusinessConfig } from '../types';
 import { filterProducts } from '../utils/searchUtils';
 import { trackSearchQuery } from '../utils/analyticsStorage';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 interface SearchModalProps {
   products: Product[];
@@ -131,24 +131,21 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                         className="p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-blue-500/50 flex items-center justify-between gap-3 cursor-pointer group"
                       >
                         <div className="flex items-center gap-3">
-                          <img
-                            src={resolveProductImage(prod)}
-                            alt={prod.name}
-                            referrerPolicy="no-referrer"
-                            loading="lazy"
-                            decoding="async"
-                            onError={(e) => {
-                              const target = e.currentTarget;
-                              target.onerror = null;
-                              const altList = Array.isArray(prod.images) ? prod.images.filter(i => i && typeof i === 'string' && !target.src.includes(i)) : [];
-                              if (altList.length > 0) {
-                                target.src = normalizeProductImage(altList[0], prod.category, prod.name);
-                                return;
-                              }
-                              handleImageError(e, prod.category, prod.name);
-                            }}
-                            className="w-12 h-12 rounded-lg object-contain bg-slate-900 border border-slate-800 p-1 shrink-0"
-                          />
+                          {(() => {
+                            const prodImg = resolveProductImage(prod);
+                            return (
+                              <img
+                                key={`${prod.id}-${prodImg}`}
+                                src={prodImg}
+                                alt={prod.name}
+                                referrerPolicy="no-referrer"
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => handleImageError(e, prod.category, prod.name, getProductImageFallbacks(prod), 'product')}
+                                className="w-12 h-12 rounded-lg object-contain bg-slate-900 border border-slate-800 p-1 shrink-0"
+                              />
+                            );
+                          })()}
                           <div>
                             <div className="text-white font-bold text-xs group-hover:text-blue-300">
                               {prod.name}

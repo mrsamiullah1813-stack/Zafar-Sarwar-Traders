@@ -1,0 +1,396 @@
+{
+  "startedAt": "2026-12-15T06:15:30.989Z",
+  "usage": {
+    "totalChatRequests": 5,
+    "totalStreamRequests": 3,
+    "totalFastPathHits": 1,
+    "totalCacheHits": 0,
+    "totalTtsRequests": 1,
+    "totalTtsFallbackUses": 0,
+    "totalTranscribeRequests": 0,
+    "totalBackupRuns": 1,
+    "totalSyncRuns": 17,
+    "totalBackupModelFallbacks": 5
+  },
+  "errorCounts": {
+    "gemini_api": 5,
+    "quota_exhausted": 7,
+    "tts": 0,
+    "speech_recognition": 0,
+    "database": 8,
+    "auth": 0,
+    "slow_response": 2,
+    "backup_failure": 0,
+    "sync_failure": 8
+  },
+  "recentLatencyMs": [
+    30366,
+    1890,
+    1408,
+    3414,
+    1819,
+    4
+  ],
+  "slowResponseThresholdMs": 8000,
+  "modelFailoverStatus": {
+    "primaryModel": "gemini-4-hydrogen",
+    "backupModel": "gemini-3.5-flash-lite",
+    "lastBackupModelUsedAt": "2026-12-15T06:15:40.842Z",
+    "lastBackupModelReason": "AI service quota or rate limit reached right now. Please try again in ~20s."
+  },
+  "voiceStatus": {
+    "koreStatus": "ready",
+    "lastKoreSuccessAt": "2026-12-15T06:12:27.534Z",
+    "lastTtsError": null,
+    "transcribeStatus": "ready",
+    "lastTranscribeSuccessAt": null
+  },
+  "databaseStatus": {
+    "supabaseConfigured": true,
+    "localStoreHealthy": true,
+    "lastDbSuccessAt": "2026-12-15T06:15:40.673Z",
+    "lastDbError": null
+  },
+  "syncStatus": {
+    "lastSyncAt": "2026-12-15T06:15:40.673Z",
+    "lastSyncStatus": "ok",
+    "lastSyncReason": "boot",
+    "lastSyncError": null,
+    "catalogVersion": 1,
+    "counts": {
+      "products": 94,
+      "categories": 21,
+      "brands": 20,
+      "deliveryCities": 164,
+      "aiKnowledge": 8
+    }
+  },
+  "backupStatus": {
+    "lastAttemptAt": "2026-12-15T06:01:15.183Z",
+    "lastSuccessfulBackupAt": "2026-12-15T06:01:15.183Z",
+    "lastBackupId": "zst_bak_mxoamqmc_a4df0e6b",
+    "lastBackupStatus": "ok",
+    "lastBackupError": null,
+    "lastRestoreTestAt": null,
+    "lastRestoreTestOk": null,
+    "lastRestoreTestSummary": null,
+    "totalBackupsCount": 1,
+    "encryptedAtRest": true
+  },
+  "quotaCooldownUntilMs": 0,
+  "recentEvents": [
+    {
+      "id": "err_mxob5cmi_mjcsf",
+      "timestamp": "2026-12-15T06:15:40.842Z",
+      "category": "gemini_api",
+      "severity": "warning",
+      "source": "gemini_chat",
+      "statusCode": 429,
+      "message": "Primary model (gemini-4-hydrogen) unavailable (AI service quota or rate limit reached right now. Please try again in ~20s.); automatically switched to backup model gemini-3.5-flash-lite.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob5cmh_kge5m",
+      "timestamp": "2026-12-15T06:15:40.841Z",
+      "category": "quota_exhausted",
+      "severity": "warning",
+      "source": "gemini_chat",
+      "statusCode": 429,
+      "message": "Primary model quota/rate limit reached; switching directly to backup model for 20s.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob2735_77x3x",
+      "timestamp": "2026-12-15T06:13:13.697Z",
+      "category": "sync_failure",
+      "severity": "error",
+      "source": "aiKnowledgeEngine",
+      "message": "canceling statement due to statement timeout",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob2735_m90fs",
+      "timestamp": "2026-12-15T06:13:13.697Z",
+      "category": "database",
+      "severity": "error",
+      "source": "supabase_catalog",
+      "message": "canceling statement due to statement timeout",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob0p9r_52g6x",
+      "timestamp": "2026-12-15T06:12:03.951Z",
+      "category": "gemini_api",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Primary model (gemini-4-hydrogen) unavailable (AI service quota or rate limit reached right now. Please try again in ~20s.); automatically switched to backup model gemini-3.5-flash-lite.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob0p9r_drui7",
+      "timestamp": "2026-12-15T06:12:03.951Z",
+      "category": "quota_exhausted",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Primary model quota/rate limit reached; switching directly to backup model for 20s.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob0ow8_e6dr5",
+      "timestamp": "2026-12-15T06:12:03.464Z",
+      "category": "sync_failure",
+      "severity": "error",
+      "source": "aiKnowledgeEngine",
+      "message": "column products.hidden does not exist",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob0ow7_3orfw",
+      "timestamp": "2026-12-15T06:12:03.463Z",
+      "category": "database",
+      "severity": "error",
+      "source": "supabase_catalog",
+      "message": "column products.hidden does not exist",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob0130_x2qga",
+      "timestamp": "2026-12-15T06:11:32.604Z",
+      "category": "gemini_api",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Primary model (gemini-4-hydrogen) unavailable (AI service quota or rate limit reached right now. Please try again in ~20s.); automatically switched to backup model gemini-3.5-flash-lite.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob0130_t4jyf",
+      "timestamp": "2026-12-15T06:11:32.604Z",
+      "category": "quota_exhausted",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Primary model quota/rate limit reached; switching directly to backup model for 20s.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob00os_xmsyk",
+      "timestamp": "2026-12-15T06:11:32.092Z",
+      "category": "sync_failure",
+      "severity": "error",
+      "source": "aiKnowledgeEngine",
+      "message": "column products.hidden does not exist",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxob00or_kpvwi",
+      "timestamp": "2026-12-15T06:11:32.091Z",
+      "category": "database",
+      "severity": "error",
+      "source": "supabase_catalog",
+      "message": "column products.hidden does not exist",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoawr7k_h788r",
+      "timestamp": "2026-12-15T06:08:59.840Z",
+      "category": "gemini_api",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Primary model (gemini-4-hydrogen) unavailable (AI service quota or rate limit reached right now. Please try again in ~20s.); automatically switched to backup model gemini-3.5-flash-lite.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoawr7k_vplo6",
+      "timestamp": "2026-12-15T06:08:59.840Z",
+      "category": "quota_exhausted",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Primary model quota/rate limit reached; switching directly to backup model for 20s.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoawr3q_kwk59",
+      "timestamp": "2026-12-15T06:08:59.702Z",
+      "category": "sync_failure",
+      "severity": "error",
+      "source": "aiKnowledgeEngine",
+      "message": "column products.hidden does not exist",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoawr3p_68bvl",
+      "timestamp": "2026-12-15T06:08:59.701Z",
+      "category": "database",
+      "severity": "error",
+      "source": "supabase_catalog",
+      "message": "column products.hidden does not exist",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoav3vf_l31vn",
+      "timestamp": "2026-12-15T06:07:42.939Z",
+      "category": "quota_exhausted",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Upstream API quota/rate limit reached; retry blocked for 20s.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoav3s7_n00ad",
+      "timestamp": "2026-12-15T06:07:42.823Z",
+      "category": "sync_failure",
+      "severity": "error",
+      "source": "aiKnowledgeEngine",
+      "message": "column products.hidden does not exist",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoav3s7_m6w5z",
+      "timestamp": "2026-12-15T06:07:42.823Z",
+      "category": "database",
+      "severity": "error",
+      "source": "supabase_catalog",
+      "message": "column products.hidden does not exist",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoaui5h_qbexp",
+      "timestamp": "2026-12-15T06:07:14.789Z",
+      "category": "quota_exhausted",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Upstream API quota/rate limit reached; retry blocked for 20s.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoaui3h_wev4t",
+      "timestamp": "2026-12-15T06:07:14.717Z",
+      "category": "sync_failure",
+      "severity": "error",
+      "source": "aiKnowledgeEngine",
+      "message": "column products.hidden does not exist",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoaui3h_3u2oa",
+      "timestamp": "2026-12-15T06:07:14.717Z",
+      "category": "database",
+      "severity": "error",
+      "source": "supabase_catalog",
+      "message": "column products.hidden does not exist",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoaugxy_3w8uj",
+      "timestamp": "2026-12-15T06:07:13.222Z",
+      "category": "slow_response",
+      "severity": "error",
+      "source": "chat",
+      "message": "Slow response completed in 30366ms",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoauf4e_a2thb",
+      "timestamp": "2026-12-15T06:07:10.862Z",
+      "category": "gemini_api",
+      "severity": "warning",
+      "source": "gemini_chat",
+      "statusCode": 504,
+      "message": "Primary model (gemini-4-hydrogen) unavailable (AI request timed out. Please try again with a shorter prompt.); automatically switched to backup model gemini-3.5-flash-lite.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoauf4d_lf6dz",
+      "timestamp": "2026-12-15T06:07:10.861Z",
+      "category": "slow_response",
+      "severity": "error",
+      "source": "gemini_chat",
+      "statusCode": 504,
+      "message": "AI request timed out. Please try again with a shorter prompt.",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoatthq_7pi7f",
+      "timestamp": "2026-12-15T06:06:42.830Z",
+      "category": "sync_failure",
+      "severity": "error",
+      "source": "aiKnowledgeEngine",
+      "message": "column products.hidden does not exist",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoatthq_1haoe",
+      "timestamp": "2026-12-15T06:06:42.830Z",
+      "category": "database",
+      "severity": "error",
+      "source": "supabase_catalog",
+      "message": "column products.hidden does not exist",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoaqgq7_lj7ap",
+      "timestamp": "2026-12-15T06:04:06.319Z",
+      "category": "quota_exhausted",
+      "severity": "warning",
+      "source": "gemini_stream",
+      "statusCode": 429,
+      "message": "Upstream API quota/rate limit reached; retry blocked for 20s.",
+      "retryable": false,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoaqgbh_p8zkz",
+      "timestamp": "2026-12-15T06:04:05.789Z",
+      "category": "sync_failure",
+      "severity": "error",
+      "source": "aiKnowledgeEngine",
+      "message": "column products.hidden does not exist",
+      "retryable": true,
+      "acknowledged": false
+    },
+    {
+      "id": "err_mxoaqgbh_t8l9a",
+      "timestamp": "2026-12-15T06:04:05.789Z",
+      "category": "database",
+      "severity": "error",
+      "source": "supabase_catalog",
+      "message": "column products.hidden does not exist",
+      "retryable": false,
+      "acknowledged": false
+    }
+  ]
+}

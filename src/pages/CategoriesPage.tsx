@@ -3,6 +3,7 @@ import { Layers, Search, ArrowRight, Sparkles } from 'lucide-react';
 import { ProductCategory, Product } from '../types';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { getCategorySlug } from '../utils/slugUtils';
+import { resolveSectionImage, getSectionFallbackCandidates, handleImageError } from '../utils/imageUtils';
 
 interface CategoriesPageProps {
   categories: ProductCategory[];
@@ -138,12 +139,24 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
                 >
                   {/* Category Image */}
                   <div className="relative h-48 w-full bg-slate-100 overflow-hidden">
-                    <img
-                      src={cat.bannerImage || cat.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80'}
-                      alt={cat.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      loading="lazy"
-                    />
+                    {(() => {
+                      const resolvedCategoryImg = resolveSectionImage(cat.bannerImage || cat.image, 'category', cat.name, cat.name, [cat.image].filter(Boolean) as string[]);
+                      return (
+                        <img
+                          key={`${cat.id}-${resolvedCategoryImg}`}
+                          src={resolvedCategoryImg}
+                          alt={cat.name}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, cat.name, cat.name, [
+                            ...(cat.image ? [cat.image] : []),
+                            ...getSectionFallbackCandidates('category', cat.name, cat.name)
+                          ], 'category')}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          loading="eager"
+                          decoding="async"
+                        />
+                      );
+                    })()}
                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
 
                     {/* Badge */}

@@ -3,6 +3,7 @@ import { X, Check, Trash2, Image as ImageIcon, Sparkles, Eye, EyeOff } from 'luc
 import { ProductBrand } from '../types';
 import { MultiImageUploader } from './MultiImageUploader';
 import { formatSupabaseError } from '../services/supabaseService';
+import { normalizeRawImagePath } from '../utils/imageUtils';
 
 interface AdminBrandModalProps {
   brand: ProductBrand | null;
@@ -21,8 +22,8 @@ export const AdminBrandModal: React.FC<AdminBrandModalProps> = ({
     id: `brand-${Date.now()}`,
     name: '',
     slug: '',
-    logo: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=300&q=80',
-    bannerImage: 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=1200&q=80',
+    logo: '',
+    bannerImage: '',
     description: '',
     isFeatured: true,
     isActive: true,
@@ -46,8 +47,8 @@ export const AdminBrandModal: React.FC<AdminBrandModalProps> = ({
     e.preventDefault();
     if (!formData.name) return;
 
-    const finalLogo = logoImages.length > 0 ? logoImages[0] : (formData.logo || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=300&q=80');
-    const finalBanner = bannerImages.length > 0 ? bannerImages[0] : (formData.bannerImage || 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=1200&q=80');
+    const finalLogo = logoImages.length > 0 ? normalizeRawImagePath(logoImages[0]) : normalizeRawImagePath(formData.logo);
+    const finalBanner = bannerImages.length > 0 ? normalizeRawImagePath(bannerImages[0]) : normalizeRawImagePath(formData.bannerImage);
 
     const finalBrand: ProductBrand = {
       id: formData.id || `brand-${Date.now()}`,

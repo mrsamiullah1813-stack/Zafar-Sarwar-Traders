@@ -25,7 +25,7 @@ import { getProductPricingDetails, getVariantPricingDetails, getActiveProductPri
 import { fetchPaymentMethodsFromSupabase, uploadMediaToSupabase, uploadPaymentProof, fetchHowToOrderConfigFromSupabase, fetchDeliveryCitiesFromSupabase } from '../services/supabaseService';
 import { CouponPromoBox } from './CouponPromoBox';
 import { pushNavigationState, replaceNavigationState, navigateBackSafe, addNavigationListener, resetToHome } from '../utils/navigationHistory';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { normalizeProductImage, normalizeRawImagePath, resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 import { calculateDeliveryEstimate } from '../utils/deliveryEstimationUtils';
 import { validateCementCart, isCementProduct } from '../utils/cementMoqUtils';
 
@@ -47,7 +47,8 @@ export const PaymentMethodLogoBadge: React.FC<PaymentMethodLogoBadgeProps> = ({
   className = '',
   size = 'md'
 }) => {
-  const customLogoUrl = (method as any).logoUrl || (method as any).imageUrl || (method as any).logo_url || (method as any).image_url;
+  const rawLogoUrl = (method as any).logoUrl || (method as any).imageUrl || (method as any).logo_url || (method as any).image_url;
+  const customLogoUrl = normalizeRawImagePath(rawLogoUrl);
 
   if (customLogoUrl) {
     if (size === 'card') {
@@ -58,6 +59,7 @@ export const PaymentMethodLogoBadge: React.FC<PaymentMethodLogoBadgeProps> = ({
             alt={method.name} 
             className="max-h-full max-w-full object-contain pointer-events-none"
             referrerPolicy="no-referrer" 
+            onError={(e) => handleImageError(e, 'Payment Method', method.name)}
           />
         </div>
       );
@@ -72,6 +74,7 @@ export const PaymentMethodLogoBadge: React.FC<PaymentMethodLogoBadgeProps> = ({
           alt={method.name} 
           className="w-full h-full object-contain pointer-events-none"
           referrerPolicy="no-referrer" 
+          onError={(e) => handleImageError(e, 'Payment Method', method.name)}
         />
       </div>
     );
@@ -1357,7 +1360,8 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
                           <img
                             src={resolveProductImage(p)}
                             alt={p.name}
-                            onError={(e) => handleImageError(e, p.category, p.name)}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImageError(e, p.category, p.name, getProductImageFallbacks(p))}
                             className="w-14 h-14 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
                           />
                           <div className="flex-1 min-w-0 text-xs">
@@ -2260,8 +2264,10 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
                         <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <img
-                              src={activeAdvanceTransferMethod.qrCodeUrl || undefined}
+                              src={normalizeRawImagePath(activeAdvanceTransferMethod.qrCodeUrl) || undefined}
                               alt="Payment QR"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImageError(e, 'Payment QR', activeAdvanceTransferMethod.name)}
                               className="w-12 h-12 rounded-lg bg-white p-1 object-contain border border-slate-700 cursor-pointer hover:scale-105 transition-transform"
                               onClick={() => setZoomQrCode(true)}
                             />
@@ -2391,8 +2397,10 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
                       <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <img
-                            src={activePaymentMethod.qrCodeUrl || undefined}
+                            src={normalizeRawImagePath(activePaymentMethod.qrCodeUrl) || undefined}
                             alt="Payment QR"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImageError(e, 'Payment QR', activePaymentMethod.name)}
                             className="w-12 h-12 rounded-lg bg-white p-1 object-contain border border-slate-700 cursor-pointer hover:scale-105 transition-transform"
                             onClick={() => setZoomQrCode(true)}
                           />
@@ -2533,8 +2541,10 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
                       /* Preview Box with remove and upload status */
                       <div className="relative rounded-2xl border-2 border-slate-200 bg-slate-50 p-3.5 flex items-center gap-4">
                         <img
-                          src={proofPreviewUrl || undefined}
+                          src={normalizeRawImagePath(proofPreviewUrl) || proofPreviewUrl || undefined}
                           alt="Payment Receipt Preview"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, 'Payment Proof', 'Receipt Preview')}
                           className="w-20 h-20 rounded-xl object-cover border border-slate-300 bg-white shadow-sm flex-shrink-0"
                         />
                         <div className="flex-1 min-w-0">
@@ -3017,8 +3027,10 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
 
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 inline-block">
               <img
-                src={activePaymentMethod.qrCodeUrl || undefined}
+                src={normalizeRawImagePath(activePaymentMethod.qrCodeUrl) || undefined}
                 alt="Enlarged Payment QR"
+                referrerPolicy="no-referrer"
+                onError={(e) => handleImageError(e, 'Payment QR', activePaymentMethod.name)}
                 className="w-64 h-64 object-contain mx-auto"
               />
             </div>

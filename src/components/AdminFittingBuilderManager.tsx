@@ -32,6 +32,7 @@ import {
   Product 
 } from '../types';
 import { defaultFittingBuilderConfig } from '../data/defaultFittingBuilderData';
+import { normalizeProductImage, handleImageError } from '../utils/imageUtils';
 
 interface AdminFittingBuilderManagerProps {
   config?: FittingBuilderConfig;
@@ -477,10 +478,11 @@ export const AdminFittingBuilderManager: React.FC<AdminFittingBuilderManagerProp
                     <div className="flex items-center gap-3.5 min-w-0">
                       {item.image ? (
                         <img
-                          src={item.image}
+                          src={normalizeProductImage(item.image, 'Plumbing', item.name)}
                           alt={item.name}
                           className="w-12 h-12 rounded-xl object-cover bg-slate-950 border border-slate-800 shrink-0"
                           referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, 'Plumbing', item.name)}
                         />
                       ) : (
                         <div className="w-12 h-12 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-slate-600 shrink-0">

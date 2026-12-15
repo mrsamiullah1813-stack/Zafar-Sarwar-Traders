@@ -25,6 +25,7 @@ import {
   calculateBudgetToProducts, 
   buildBudgetAiWhatsAppMessage 
 } from '../../utils/budgetToProductsAiEngine';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../../utils/imageUtils';
 
 interface BudgetToProductsAiProps {
   products: Product[];
@@ -361,8 +362,10 @@ export function BudgetToProductsAi({
                     <div className="flex items-center gap-3">
                       <div className="w-14 h-14 rounded-lg bg-slate-900 border border-slate-800 overflow-hidden shrink-0">
                         <img
-                          src={item.product.image || "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&q=80&w=200"}
+                          src={resolveProductImage(item.product)}
                           alt={item.product.name}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, item.product.category, item.product.name, getProductImageFallbacks(item.product))}
                           className="w-full h-full object-contain p-1"
                           loading="lazy"
                         />

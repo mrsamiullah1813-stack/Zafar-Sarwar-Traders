@@ -1,32 +1,80 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Sparkles, 
-  Bot, 
-  X, 
-  Minus, 
-  Maximize2, 
-  Minimize2, 
-  Send, 
-  MessageSquare, 
-  ShoppingBag, 
-  Compass, 
-  TrendingUp, 
-  Award, 
-  PhoneCall, 
-  MapPin, 
-  Tag, 
-  ExternalLink, 
-  Eye, 
-  CheckCircle2, 
-  ArrowRight, 
-  RotateCcw,
-  Sliders,
-  ShieldCheck,
-  Check,
-  ChevronRight
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Bookmark,
+  Bot,
+  Brain,
+  Briefcase,
+  Calculator,
+  History,
+  ListTodo,
+  Maximize2,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Minimize2,
+  Minus,
+  Plus,
+  Send,
+  ShoppingBag,
+  Sparkles,
+  Square,
+  Volume2,
+  WifiOff,
+  X,
 } from 'lucide-react';
-import { Product, ProductCategory, BusinessConfig, ProductBrand, AiAssistantConfig, ChatMessage, ChatMessageProduct, ComparisonData } from '../types';
-import { normalizeProductImage, handleImageError } from '../utils/imageUtils';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  addPlanStepDefaults,
+} from '../utils/aiPlanHelpers';
+import {
+  deleteUserChatSession,
+  deleteUserMemoryItem,
+  deleteUserPlanById,
+  deleteUserTaskById,
+  fetchAiAuthStatus,
+  fetchUserChats,
+  fetchUserMemory,
+  fetchUserPlans,
+  fetchUserTasks,
+  koreVoicePlayer,
+  KorePlaybackStatus,
+  saveUserChat,
+  saveUserMemoryItem,
+  saveUserPlan,
+  saveUserTask,
+  signInAiAccount,
+  signOutAiAccount,
+  signUpAiAccount,
+  streamAiChatMessage,
+  transcribeRecordedAudioBlob,
+} from '../services/aiAssistantService';
+import type {
+  AiAssistantConfig,
+  AiAssistantUiState,
+  AiAuthUser,
+  AiChatSession,
+  AiMemoryItem,
+  AiMode,
+  AiPlan,
+  AiPlanDraft,
+  AiTask,
+  BusinessConfig,
+  CategoryCard,
+  ChatMessage,
+  ChatMessageProduct,
+  Product,
+  ProductBrand,
+  ProductCategory,
+} from '../types';
+import { AiMessageRichCards } from './ai/AiMessageRichCards';
+import {
+  AiAccountAuthCard,
+  AiChatsPanel,
+  AiMemoryAndAccountPanel,
+  AiPlansPanel,
+  AiTasksPanel,
+} from './ai/AiWorkspacePanels';
 
 interface FloatingAiChatProps {
   products: Product[];
@@ -35,960 +83,1157 @@ interface FloatingAiChatProps {
   config: BusinessConfig;
   aiAssistantConfig: AiAssistantConfig;
   onViewProduct?: (product: Product) => void;
-  onAddToCart?: (product: Product) => void;
+  onAddToCart?: (
+    product: Product,
+    quantity?: number,
+    selectedColor?: string,
+    selectedSize?: string,
+    selectedQuality?: string,
+    selectedVariant?: string
+  ) => void;
   onSelectCategory?: (categoryId: string) => void;
   onOpenPlanner?: () => void;
+  onNavigate?: (path: string) => void;
+}
+
+type WorkspaceTab = 'chat' | 'chats' | 'plans' | 'tasks' | 'memory';
+
+function createWelcomeMessage(aiAssistantConfig: AiAssistantConfig): ChatMessage {
+  return {
+    id: `welcome-${Date.now()}`,
+    sender: 'assistant',
+    text:
+      aiAssistantConfig.welcomeMessage ||
+      `Assalam-o-Alaikum! Welcome to Zafar Sarwar Traders.\nI'm your ZST AI Shopping & Personal Voice Assistant (English • Urdu • Roman Urdu). Ask me about sanitaryware, faucets, prices, delivery fees, action plans, budgets, or everyday questions.`,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    mode: 'website',
+    suggestedReplies: [
+      'Show latest faucets & mixers',
+      'Estimate Lahore delivery fee',
+      'Build a budget renovation plan',
+      'Find free productivity tools',
+    ],
+  };
 }
 
 export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
   products,
-  categories,
-  brands,
   config,
   aiAssistantConfig,
   onViewProduct,
   onAddToCart,
   onSelectCategory,
-  onOpenPlanner
+  onOpenPlanner,
+  onNavigate,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(1);
-  const [input, setInput] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('chat');
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    return [
-      {
-        id: 'welcome-1',
-        sender: 'assistant',
-        text: aiAssistantConfig.welcomeMessage || `Welcome to Zafar Sarwar Traders!\nI'm your AI Shopping Assistant. How can I help you today?`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        suggestedReplies: [
-          'Browse Products',
-          'Bathroom Planner',
-          'I need a luxury faucet',
-          'Show me black showers',
-          'Order on WhatsApp'
-        ]
-      }
-    ];
-  });
+  // Conversation state
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    createWelcomeMessage(aiAssistantConfig),
+  ]);
+  const [input, setInput] = useState('');
+  const [selectedMode, setSelectedMode] = useState<AiMode | 'auto'>('auto');
+  const [preferredLanguage, setPreferredLanguage] = useState<'auto' | 'en' | 'ur' | 'roman'>('auto');
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+
+  // Assistant UI State Machine
+  const [uiState, setUiState] = useState<AiAssistantUiState>(() =>
+    typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'idle'
+  );
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+
+  // Voice & Kore TTS state
+  const [koreState, setKoreState] = useState<{
+    status: KorePlaybackStatus;
+    messageId: string | null;
+    engine: string | null;
+  }>({ status: 'idle', messageId: null, engine: null });
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+
+  // Multi-user isolated state (Strictly tied to verified user UID)
+  const [authUser, setAuthUser] = useState<AiAuthUser | null>(null);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [savedChats, setSavedChats] = useState<AiChatSession[]>([]);
+  const [memories, setMemories] = useState<AiMemoryItem[]>([]);
+  const [savedPlans, setSavedPlans] = useState<AiPlan[]>([]);
+  const [tasks, setTasks] = useState<AiTask[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const lastSendTsRef = useRef<number>(0);
+  const activeUidRef = useRef<string | null>(null);
 
-  const scrollToBottom = () => {
+  // Offline / Online listeners
+  useEffect(() => {
+    const onOnline = () => setUiState((prev) => (prev === 'offline' ? 'idle' : prev));
+    const onOffline = () => setUiState('offline');
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Subscribe to Kore playback state
+  useEffect(() => {
+    return koreVoicePlayer.subscribe((snap) => {
+      setKoreState(snap);
+      if (snap.status === 'playing' || snap.status === 'loading') {
+        setUiState((prev) => (prev === 'generating' || prev === 'processing' ? prev : 'speaking'));
+      } else if (snap.status === 'idle') {
+        setUiState((prev) => (prev === 'speaking' ? 'idle' : prev));
+      }
+    });
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  }, []);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && activeTab === 'chat') {
       scrollToBottom();
     }
-  }, [messages, isOpen, isTyping]);
+  }, [messages, isOpen, activeTab, scrollToBottom]);
 
-  const handleOpenChat = () => {
-    setIsOpen(true);
-    setIsMinimized(false);
-    setUnreadCount(0);
-  };
-
-  const handleToggleMinimize = () => {
-    setIsMinimized(!isMinimized);
-  };
-
-  const handleToggleFullscreen = () => {
-    setIsFullscreen(!isFullscreen);
-  };
-
-  const handleCloseChat = () => {
-    setIsOpen(false);
-    setIsFullscreen(false);
-  };
-
-  // Helper to match product objects from live state
-  const findProductByNameOrId = (identifier: string): Product | undefined => {
-    if (!identifier) return undefined;
-    const lower = identifier.toLowerCase();
-    return (products || []).find(p => p && (p.id === identifier || (p.name || '').toLowerCase().includes(lower) || lower.includes((p.name || '').toLowerCase())));
-  };
-
-  const handleSendMessage = async (customText?: string) => {
-    const textToSend = customText || input;
-    if (!textToSend.trim()) return;
-
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
-      sender: 'user',
-      text: textToSend,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
-
-    setMessages(prev => [...prev, userMsg]);
-    if (!customText) setInput('');
-    setIsTyping(true);
-
-    // Check for quick client-side trigger actions
-    const lowerText = textToSend.toLowerCase();
-
-    // Match Business Leadership Queries (Owner, Founder, CEO, Combined Leadership)
-    const matchLeadership = (raw: string): 'owner' | 'ceo' | 'combined' | null => {
-      const q = raw.toLowerCase().replace(/['"’`]/g, '').replace(/[?.,!/\\-_:;]/g, ' ').trim();
-      const normalized = ` ${q.replace(/\s+/g, ' ')} `;
-      const mentionsOwner = /\b(owner|founder|proprietor|started the business|established the business|founded the business|owns the shop|owns this|owns zafar|zafar sarwar|malik)\b/i.test(normalized);
-      const mentionsCeo = /\b(ceo|chief executive|operations manager|day to day manager|manages the business|manages the shop|manages this business|management head|head of management|abubakar zafar|abubakar)\b/i.test(normalized);
-      if (mentionsOwner && mentionsCeo) return 'combined';
-      const isCombinedOrGeneral = 
-        normalized.includes(' owner and ceo ') ||
-        normalized.includes(' owner & ceo ') ||
-        normalized.includes(' founder and ceo ') ||
-        normalized.includes(' founder & ceo ') ||
-        normalized.includes(' who runs zafar sarwar traders ') ||
-        normalized.includes(' who runs zafar ') ||
-        normalized.includes(' who is behind zafar sarwar traders ') ||
-        normalized.includes(' who is behind zafar ') ||
-        normalized.includes(' who is behind the shop ') ||
-        normalized.includes(' who is behind this ') ||
-        normalized.includes(' who is the main person in the business ') ||
-        normalized.includes(' who is the main person ') ||
-        normalized.includes(' who manages zafar sarwar traders ') ||
-        normalized.includes(' who manages zafar ') ||
-        normalized.includes(' who is in charge of the shop ') ||
-        normalized.includes(' who is in charge of this ') ||
-        normalized.includes(' who is in charge ') ||
-        normalized.includes(' who leads the business ') ||
-        normalized.includes(' business leadership ') ||
-        normalized.includes(' company leadership ') ||
-        normalized.includes(' management team ') ||
-        normalized.includes(' business management ') ||
-        normalized.includes(' shop management ') ||
-        normalized.includes(' who runs the company ') ||
-        normalized.includes(' who runs this store ') ||
-        normalized.includes(' who runs this shop ') ||
-        normalized.includes(' who runs the shop ') ||
-        normalized.includes(' who is the seller ') ||
-        normalized.includes(' who is behind the shop ') ||
-        normalized.includes(' dukan kon chalata hai ') ||
-        normalized.includes(' incharge kon hai ');
-      if (isCombinedOrGeneral) return 'combined';
-      const isOwner = 
-        normalized.includes(' owner ') ||
-        normalized.includes(' owner name ') ||
-        normalized.includes(' who is the owner ') ||
-        normalized.includes(' whos the owner ') ||
-        normalized.includes(' who is owner ') ||
-        normalized.includes(' owner of zafar sarwar traders ') ||
-        normalized.includes(' owner of zafar ') ||
-        normalized.includes(' founder ') ||
-        normalized.includes(' founder name ') ||
-        normalized.includes(' who is the founder ') ||
-        normalized.includes(' who is founder ') ||
-        normalized.includes(' founder of zafar sarwar traders ') ||
-        normalized.includes(' founder of zafar ') ||
-        normalized.includes(' business owner ') ||
-        normalized.includes(' shop owner ') ||
-        normalized.includes(' main owner ') ||
-        normalized.includes(' proprietor ') ||
-        normalized.includes(' who owns the shop ') ||
-        normalized.includes(' who owns zafar sarwar traders ') ||
-        normalized.includes(' who owns zafar ') ||
-        normalized.includes(' who owns this ') ||
-        normalized.includes(' who started the business ') ||
-        normalized.includes(' who established the business ') ||
-        normalized.includes(' who founded the business ') ||
-        normalized.includes(' who started zafar sarwar traders ') ||
-        normalized.includes(' who started zafar ') ||
-        normalized.includes(' head of the business ') ||
-        normalized.includes(' person behind the business ') ||
-        normalized.includes(' owner details ') ||
-        normalized.includes(' owner information ') ||
-        normalized.includes(' owner of this store ') ||
-        normalized.includes(' owner of this shop ') ||
-        normalized.includes(' about the owner ') ||
-        normalized.includes(' tell me about the owner ') ||
-        normalized.includes(' about the founder ') ||
-        normalized.includes(' tell me about the founder ') ||
-        normalized.includes(' zafar sarwar ') ||
-        normalized.includes(' dukan ka malik ') ||
-        normalized.includes(' malik kaun hai ') ||
-        normalized.includes(' owner kon hai ');
-      if (isOwner && !mentionsCeo) return 'owner';
-      const isCeo = 
-        normalized.includes(' ceo ') ||
-        normalized.includes(' ceo name ') ||
-        normalized.includes(' who is the ceo ') ||
-        normalized.includes(' whos the ceo ') ||
-        normalized.includes(' who is ceo ') ||
-        normalized.includes(' ceo of zafar sarwar traders ') ||
-        normalized.includes(' ceo of zafar ') ||
-        normalized.includes(' chief executive officer ') ||
-        normalized.includes(' chief executive ') ||
-        normalized.includes(' business ceo ') ||
-        normalized.includes(' shop ceo ') ||
-        normalized.includes(' company ceo ') ||
-        normalized.includes(' management head ') ||
-        normalized.includes(' head of management ') ||
-        normalized.includes(' who manages the business ') ||
-        normalized.includes(' who manages this business ') ||
-        normalized.includes(' who runs the business ') ||
-        normalized.includes(' who manages the shop ') ||
-        normalized.includes(' main manager ') ||
-        normalized.includes(' business manager ') ||
-        normalized.includes(' day to day manager ') ||
-        normalized.includes(' operations manager ') ||
-        normalized.includes(' ceo details ') ||
-        normalized.includes(' ceo information ') ||
-        normalized.includes(' about the ceo ') ||
-        normalized.includes(' tell me about the ceo ') ||
-        normalized.includes(' abubakar zafar ') ||
-        normalized.includes(' ceo kon hai ') ||
-        normalized.includes(' manager kon hai ');
-      if (isCeo && !mentionsOwner) return 'ceo';
-      const trimmed = q.trim();
-      if (trimmed === 'owner' || trimmed === 'owner name' || trimmed === 'founder' || trimmed === 'founder name' || trimmed === 'proprietor' || trimmed === 'business owner' || trimmed === 'shop owner') return 'owner';
-      if (trimmed === 'ceo' || trimmed === 'ceo name' || trimmed === 'chief executive' || trimmed === 'chief executive officer' || trimmed === 'operations manager') return 'ceo';
-      if (trimmed === 'seller' || trimmed === 'main person' || trimmed === 'in charge' || trimmed === 'management' || trimmed === 'management team' || trimmed === 'leadership') return 'combined';
-      return null;
-    };
-
-    const leadershipType = matchLeadership(textToSend);
-    if (leadershipType) {
-      let replyText = '';
-      if (leadershipType === 'owner') {
-        replyText = 'Zafar Sarwar is the Founder and Owner of Zafar Sarwar Traders. He established and owns the business and provides the overall vision and leadership behind the shop. The business operates under his ownership with a focus on quality products, customer satisfaction, and long-term growth.';
-      } else if (leadershipType === 'ceo') {
-        replyText = 'Abubakar Zafar, the son of Zafar Sarwar, serves as the CEO of Zafar Sarwar Traders. He is responsible for managing the shop\'s day-to-day operations, business activities, administration, and overall management, working to maintain the quality and growth of the business.';
-      } else {
-        replyText = 'Zafar Sarwar is the Founder and Owner of Zafar Sarwar Traders, while his son, Abubakar Zafar, serves as the CEO and oversees the day-to-day management and operations of the business.';
-      }
-
-      setTimeout(() => {
-        setIsTyping(false);
-        setMessages(prev => [
-          ...prev,
-          {
-            id: `asst-${Date.now()}`,
-            sender: 'assistant',
-            text: replyText,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            suggestedReplies: ['Browse Products', 'Bathroom Planner', 'Order on WhatsApp']
-          }
-        ]);
-      }, 400);
-      return;
-    }
-
-    // Trigger: Bathroom Planner request
-    if (lowerText.includes('bathroom planner') || lowerText.includes('planner') || lowerText.includes('design my bathroom')) {
-      setTimeout(() => {
-        setIsTyping(false);
-        setMessages(prev => [
-          ...prev,
-          {
-            id: `asst-${Date.now()}`,
-            sender: 'assistant',
-            text: `I've opened our **AI Bathroom Planner**! You can select your bathroom dimensions, aesthetic style (Modern Minimalist, Gold Luxury, Italian Matte Black), and budget scale to generate an instant package.`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            launchPlanner: true,
-            suggestedReplies: ['Browse Products', 'Order on WhatsApp', 'Contact Showroom']
-          }
-        ]);
-      }, 600);
-      return;
-    }
-
-    // Trigger: Contact info
-    if (lowerText === 'contact us' || lowerText === 'shop location' || lowerText.includes('where is your shop') || lowerText.includes('address')) {
-      setTimeout(() => {
-        setIsTyping(false);
-        setMessages(prev => [
-          ...prev,
-          {
-            id: `asst-${Date.now()}`,
-            sender: 'assistant',
-            text: `**ZAFAR SARWAR TRADERS SHOWROOM**\n📍 **Address**: ${config.address}\n⏰ **Business Hours**: ${config.hoursWeekday} | ${config.hoursSunday}\n\nOur showroom features live water test benches for rain showers and faucets, custom paint color mixing, and bulk CPVC/UPVC pipe yards. All business contact numbers, WhatsApp lines, and support emails are available on our Contacts page.`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            suggestedReplies: ['Order on WhatsApp', 'Browse Products', 'Bathroom Planner']
-          }
-        ]);
-      }, 500);
-      return;
-    }
-
-    // Trigger: WhatsApp ordering
-    if (lowerText === 'order on whatsapp' || lowerText.includes('whatsapp order')) {
-      const waUrl = `https://wa.me/${(config.phone || '923108002863').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Zafar Sarwar Traders, I am inquiring from your website AI Assistant regarding product availability and prices.')}`;
-      window.open(waUrl, '_blank');
-      setIsTyping(false);
-      setMessages(prev => [
-        ...prev,
-        {
-          id: `asst-${Date.now()}`,
-          sender: 'assistant',
-          text: `Opening WhatsApp chat with our official sales team. You can send us your architectural floor plan or product list for instant itemized quotations!`,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          suggestedReplies: ['Browse Products', 'Bathroom Planner', 'Contact Us']
+  // Strict User Isolation Workspace Loader / Resetter
+  const resetWorkspaceForUserSwitch = useCallback(
+    (nextUser: AiAuthUser | null) => {
+      const prevUid = activeUidRef.current;
+      const nextUid = nextUser?.id || null;
+      if (prevUid !== nextUid) {
+        koreVoicePlayer.stop();
+        if (streamAbortRef.current) {
+          streamAbortRef.current.abort();
+          streamAbortRef.current = null;
         }
-      ]);
+        activeUidRef.current = nextUid;
+        setActiveChatId(null);
+        setMessages([createWelcomeMessage(aiAssistantConfig)]);
+        setSavedChats([]);
+        setMemories([]);
+        setSavedPlans([]);
+        setTasks([]);
+        setErrorBanner(null);
+      }
+    },
+    [aiAssistantConfig]
+  );
+
+  const loadUserWorkspace = useCallback(async (user: AiAuthUser | null) => {
+    if (!user) return;
+    const [chatsRes, memRes, plansRes, tasksRes] = await Promise.all([
+      fetchUserChats(),
+      fetchUserMemory(),
+      fetchUserPlans(),
+      fetchUserTasks(),
+    ]);
+    if (activeUidRef.current === user.id) {
+      setSavedChats(chatsRes);
+      setMemories(memRes);
+      setSavedPlans(plansRes);
+      setTasks(tasksRes);
+    }
+  }, []);
+
+  // Initialize Auth Status & Listen for Auth Changes
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const status = await fetchAiAuthStatus();
+        if (!mounted) return;
+        setAuthUser(status.user);
+        resetWorkspaceForUserSwitch(status.user);
+        if (status.user) {
+          await loadUserWorkspace(status.user);
+        }
+      } catch {}
+    })();
+
+    let sub: any = null;
+    if (isSupabaseConfigured) {
+      const { data } = supabase.auth.onAuthStateChange(async () => {
+        const status = await fetchAiAuthStatus();
+        if (!mounted) return;
+        setAuthUser(status.user);
+        resetWorkspaceForUserSwitch(status.user);
+        if (status.user) {
+          await loadUserWorkspace(status.user);
+        }
+      });
+      sub = data?.subscription;
+    }
+
+    return () => {
+      mounted = false;
+      sub?.unsubscribe?.();
+    };
+  }, [loadUserWorkspace, resetWorkspaceForUserSwitch]);
+
+  // Stop Microphone Helper (never leave mic running while speaking)
+  const stopListening = useCallback(() => {
+    setIsListening(false);
+    setUiState((prev) => (prev === 'listening' ? 'idle' : prev));
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+  }, []);
+
+  const startListening = async () => {
+    setErrorBanner(null);
+    // Stop Kore TTS playback before listening so assistant does not hear itself
+    koreVoicePlayer.stop();
+
+    if (isListening) {
+      stopListening();
       return;
     }
 
-    // Call live RAG backend `/api/ai-chat`
-    try {
-      const response = await fetch('/api/ai-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: textToSend,
-          history: messages,
-          storeContext: {
-            config,
-            products: products.map(p => ({
-              id: p.id,
-              name: p.name,
-              category: p.category,
-              price: p.price,
-              brand: p.brand,
-              features: p.features,
-              specs: p.specs,
-              stockStatus: p.stockStatus || 'In Stock',
-              image: p.image
-            })),
-            categories: categories.map(c => ({ id: c.id, name: c.name })),
-            brands: brands.map(b => ({ id: b.id, name: b.name })),
-            aiAssistantConfig
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (SpeechRecognition) {
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.lang = preferredLanguage === 'ur' ? 'ur-PK' : 'en-PK';
+        recognition.interimResults = true;
+        recognition.continuous = false;
+
+        recognitionRef.current = recognition;
+        setIsListening(true);
+        setUiState('listening');
+
+        let latestTranscript = '';
+
+        recognition.onresult = (event: any) => {
+          let combined = '';
+          for (let i = 0; i < event.results.length; i++) {
+            combined += event.results[i][0].transcript;
           }
-        })
-      });
-
-      const json = await response.json();
-      setIsTyping(false);
-
-      if (json.success && json.data) {
-        const { reply, recommendedProducts, recommendedCategory, deliveryInfoCard, comparisonTable, launchPlanner, needsWhatsAppEscalation, suggestedReplies } = json.data;
-
-        // Map recommended products from live products list
-        const enrichedProducts: ChatMessageProduct[] = (recommendedProducts || []).map((p: any) => {
-          const liveMatch = findProductByNameOrId(p.id || p.name);
-          return {
-            id: liveMatch ? liveMatch.id : (p.id || `rec-${Date.now()}`),
-            name: liveMatch ? liveMatch.name : p.name,
-            price: liveMatch ? liveMatch.price : (p.price || 'Price on Request'),
-            image: liveMatch ? liveMatch.image : (p.image || 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=800&q=80'),
-            brand: liveMatch ? liveMatch.brand : (p.brand || 'Zafar Sarwar Traders'),
-            category: liveMatch ? liveMatch.category : p.category,
-            features: liveMatch ? liveMatch.features : p.features,
-            stockStatus: liveMatch ? (liveMatch.stockStatus || 'In Stock') : 'In Stock'
-          };
-        });
-
-        const asstMsg: ChatMessage = {
-          id: `asst-${Date.now()}`,
-          sender: 'assistant',
-          text: reply,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          recommendedProducts: enrichedProducts.length > 0 ? enrichedProducts : undefined,
-          recommendedCategory: recommendedCategory || undefined,
-          deliveryInfoCard: deliveryInfoCard || undefined,
-          comparisonTable: comparisonTable || undefined,
-          launchPlanner: !!launchPlanner || json.data.suggestedSmartTool === 'bathroom_planner',
-          suggestedSmartTool: json.data.suggestedSmartTool || undefined,
-          needsWhatsAppEscalation: !!needsWhatsAppEscalation,
-          suggestedReplies: suggestedReplies || ['Order on WhatsApp', 'Browse Products', 'Bathroom Planner']
+          latestTranscript = combined.trim();
+          setInput(latestTranscript);
         };
 
-        setMessages(prev => [...prev, asstMsg]);
-      } else {
-        throw new Error('API Error');
-      }
-    } catch (err) {
-      console.error('Chat AI Error:', err);
-      setIsTyping(false);
-      
-      // Client-Side Smart Fallback RAG Search
-      let fallbackText = `Here are matching items from our live Zafar Sarwar Traders catalog:`;
-      const searchTerms = lowerText.split(' ').filter(w => w.length > 2);
-      const safeProductsList = Array.isArray(products) ? products : [];
-      const matchedProds = safeProductsList.filter(p => {
-        if (!p) return false;
-        const nameLower = (p.name || '').toLowerCase();
-        const catLower = (p.category || '').toLowerCase();
-        const brandLower = (p.brand || '').toLowerCase();
-        return searchTerms.some(term => nameLower.includes(term) || catLower.includes(term) || brandLower.includes(term));
-      }).slice(0, 3);
+        recognition.onerror = (ev: any) => {
+          setIsListening(false);
+          setUiState('idle');
+          if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+            setErrorBanner('Microphone permission was denied. You can enable mic access in your browser or type your question below.');
+          } else if (ev?.error !== 'aborted' && ev?.error !== 'no-speech') {
+            setErrorBanner(`Voice recognition unavailable (${ev?.error}). Please type your message.`);
+          }
+        };
 
-      const fallbackProducts: ChatMessageProduct[] = (matchedProds.length > 0 ? matchedProds : safeProductsList.slice(0, 3)).map(p => ({
-        id: p.id,
-        name: p.name || 'Product',
-        price: p.price || 'Call for Price',
-        image: p.image || '',
-        brand: p.brand || 'Zafar Sarwar Traders',
-        category: p.category || 'General',
-        features: p.features || [],
-        stockStatus: p.stockStatus || 'In Stock'
-      }));
+        recognition.onend = () => {
+          setIsListening(false);
+          setUiState((prev) => (prev === 'listening' ? 'idle' : prev));
+          if (latestTranscript.trim()) {
+            handleSendMessage(latestTranscript.trim());
+          }
+        };
 
-      setMessages(prev => [
+        recognition.start();
+        return;
+      } catch {}
+    }
+
+    // Fallback: record audio clip and transcribe server-side via Gemini 3.5 Transcribe
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setErrorBanner('Voice input is not supported on this browser. Please type your message below.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recordedChunksRef.current = [];
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setIsListening(false);
+        const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size < 400) {
+          setUiState('idle');
+          return;
+        }
+        try {
+          setUiState('processing');
+          const text = await transcribeRecordedAudioBlob(
+            blob,
+            preferredLanguage === 'auto' ? undefined : preferredLanguage
+          );
+          if (text) {
+            setInput(text);
+            await handleSendMessage(text);
+          } else {
+            setUiState('idle');
+          }
+        } catch (err: any) {
+          setUiState('error');
+          setErrorBanner(err?.message || 'Could not transcribe voice recording.');
+        }
+      };
+
+      setIsListening(true);
+      setUiState('listening');
+      recorder.start();
+    } catch {
+      setIsListening(false);
+      setUiState('idle');
+      setErrorBanner('Microphone access denied. Please type your message or allow microphone permission.');
+    }
+  };
+
+  // Persist current conversation to authenticated user account ONLY
+  const persistConversationIfSignedIn = async (updatedMessages: ChatMessage[], modeUsed?: string) => {
+    if (!authUser) return;
+    const firstUserMsg = updatedMessages.find((m) => m.sender === 'user')?.text || 'Conversation';
+    const existing = savedChats.find((c) => c.id === activeChatId);
+    const title = existing?.title || firstUserMsg.slice(0, 48);
+    const saved = await saveUserChat({
+      id: activeChatId || undefined,
+      title,
+      mode: modeUsed || selectedMode,
+      messages: updatedMessages.filter((m) => !m.isStreaming),
+    });
+    if (saved) {
+      setActiveChatId(saved.id);
+      setSavedChats((prev) => {
+        const rest = prev.filter((c) => c.id !== saved.id);
+        return [saved, ...rest];
+      });
+    }
+  };
+
+  const handleSendMessage = async (
+    overrideText?: string,
+    options: { page?: number } = {}
+  ) => {
+    const rawText = typeof overrideText === 'string' ? overrideText : input;
+    const trimmed = rawText.trim();
+    if (!trimmed) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setUiState('offline');
+      setErrorBanner('You appear to be offline. Reconnect to chat with ZST AI.');
+      return;
+    }
+
+    // Client-side rapid duplicate / double-submit guard
+    const now = Date.now();
+    if (!options.page && now - lastSendTsRef.current < 850) return;
+    lastSendTsRef.current = now;
+
+    if (isListening) stopListening();
+    koreVoicePlayer.stop();
+    setErrorBanner(null);
+    setLastFailedPrompt(null);
+
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+
+    // Handle quick WhatsApp shortcut locally
+    if (trimmed === 'Order on WhatsApp') {
+      const cleanPhone = (config.whatsapp || config.phone || '+923108002863').replace(/[^0-9]/g, '');
+      const whatsappLink = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+        'Assalam-o-Alaikum Zafar Sarwar Traders, I would like assistance placing an order.'
+      )}`;
+      setMessages((prev) => [
         ...prev,
         {
-          id: `asst-${Date.now()}`,
-          sender: 'assistant',
-          text: `Thank you for inquiring! ${fallbackText}`,
+          id: `u-${Date.now()}`,
+          sender: 'user',
+          text: trimmed,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          recommendedProducts: fallbackProducts,
-          suggestedReplies: ['Order on WhatsApp', 'Browse Products', 'Bathroom Planner']
-        }
+        },
+        {
+          id: `a-${Date.now() + 1}`,
+          sender: 'assistant',
+          text: `You can message our team directly on WhatsApp (${config.phone || '+92 310 8002863'}): [Open WhatsApp Consultation](${whatsappLink})`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          verifiedLinks: [{ title: 'WhatsApp Showroom Support', url: whatsappLink, tier: 'official' }],
+        },
       ]);
+      if (!overrideText) setInput('');
+      return;
+    }
+
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      sender: 'user',
+      text: trimmed,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    const botPlaceholderId = `a-${Date.now() + 1}`;
+    const placeholderMsg: ChatMessage = {
+      id: botPlaceholderId,
+      sender: 'assistant',
+      text: '',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      isStreaming: true,
+    };
+
+    const historySnapshot = messages
+      .filter((m) => !m.id.startsWith('welcome-') && m.text.trim().length > 0)
+      .slice(-8)
+      .map((m) => ({
+        sender: (m.sender === 'user' ? 'user' : 'bot') as 'user' | 'bot',
+        text: m.text,
+      }));
+
+    if (!overrideText) setInput('');
+    setActiveTab('chat');
+    setMessages((prev) => [...prev, userMsg, placeholderMsg]);
+    setUiState('processing');
+
+    try {
+      let accumulatedText = '';
+      const finalData = await streamAiChatMessage({
+        message: trimmed,
+        history: historySnapshot,
+        mode: selectedMode,
+        preferredLanguage,
+        page: options.page || 1,
+        signal: controller.signal,
+        onChunk: (delta) => {
+          accumulatedText += delta;
+          setUiState('generating');
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === botPlaceholderId ? { ...m, text: accumulatedText, isStreaming: true } : m
+            )
+          );
+        },
+      });
+
+      const resolvedText = finalData?.reply || accumulatedText || 'How can I assist you further?';
+      const finalizedBot: ChatMessage = {
+        id: botPlaceholderId,
+        sender: 'assistant',
+        text: resolvedText,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isStreaming: false,
+        mode: finalData?.mode,
+        language: finalData?.language,
+        recommendedProducts: finalData?.recommendedProducts || [],
+        recommendedCategory: finalData?.recommendedCategory || undefined,
+        deliveryInfoCard: finalData?.deliveryInfoCard || undefined,
+        comparisonTable: finalData?.comparisonTable || undefined,
+        cartActionProposal: finalData?.cartActionProposal || null,
+        planDraft: finalData?.planDraft || null,
+        verifiedLinks: finalData?.verifiedLinks || [],
+        orderCards: finalData?.orderCards || [],
+        hasMoreCatalogMatches: Boolean(finalData?.hasMoreCatalogMatches),
+        nextPage: finalData?.nextPage || null,
+        suggestedSmartTool: finalData?.suggestedSmartTool || undefined,
+        suggestedReplies: finalData?.suggestedReplies || [],
+      };
+
+      setMessages((prev) => {
+        const next = prev.map((m) => (m.id === botPlaceholderId ? finalizedBot : m));
+        persistConversationIfSignedIn(next, finalData?.mode);
+        return next;
+      });
+      setUiState('idle');
+
+      // Auto-speak only if user explicitly enabled Auto-Speak AND reply is reasonably concise
+      if (autoSpeak && resolvedText.length <= 480) {
+        koreVoicePlayer.play({
+          messageId: finalizedBot.id,
+          text: resolvedText,
+          language: finalData?.language,
+          onPlaybackStart: stopListening,
+        });
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === botPlaceholderId
+              ? { ...m, isStreaming: false, text: m.text || 'Generation stopped.' }
+              : m
+          )
+        );
+        setUiState('idle');
+        return;
+      }
+
+      // Preserve user's typed text on quota/rate-limit error so they never lose their message!
+      if (!overrideText) {
+        setInput(trimmed);
+      }
+      setLastFailedPrompt(trimmed);
+      setUiState('error');
+      setErrorBanner(
+        err?.message || 'Unable to generate response right now. Your message has been preserved.'
+      );
+      setMessages((prev) => prev.filter((m) => m.id !== botPlaceholderId));
+    } finally {
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+      }
     }
   };
 
-  const handleQuickActionClick = (actionName: string) => {
-    if (actionName === 'Browse Products') {
-      const el = document.getElementById('products');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      handleSendMessage('Show me featured products and categories');
-    } else if (actionName === 'Bathroom Planner') {
-      if (onOpenPlanner) onOpenPlanner();
-      const el = document.getElementById('bathroom-planner');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      handleSendMessage('I want to plan my bathroom');
-    } else if (actionName === 'Trending Products' || actionName === 'Best Sellers') {
-      handleSendMessage('Show me your best sellers and luxury trending products');
-    } else if (actionName === 'Offers') {
-      handleSendMessage('Do you have any current packages, wholesale rates, or special offers?');
-    } else {
-      handleSendMessage(actionName);
+  // Navigate cleanly via SPA router or fallback to QuickView
+  const handleNavigateProduct = (prod: ChatMessageProduct) => {
+    const matched = products.find(
+      (p) => p.id === prod.id || (prod.slug && p.slug === prod.slug)
+    );
+    if (onNavigate && (prod.productUrl || prod.slug || matched?.slug)) {
+      const url = prod.productUrl || `/product/${prod.slug || matched?.slug}`;
+      onNavigate(url);
+      if (isFullscreen) setIsFullscreen(false);
+      return;
+    }
+    if (matched && onViewProduct) {
+      onViewProduct(matched);
     }
   };
 
-  const handleProductWhatsAppOrder = (prodName: string, prodPrice?: string) => {
-    const rawNumber = config.whatsapp || config.phone || '923108002863';
-    const targetPhone = rawNumber.replace(/[^0-9]/g, '') || '923108002863';
-    const text = `Hello ${config.name || 'Zafar Sarwar Traders'}, I would like to order/inquire about: ${prodName} (${prodPrice || 'Price on Request'}). Please share stock & delivery details.`;
-    const waUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`;
-    window.open(waUrl, '_blank');
+  // Account Handlers
+  const handleAuthSubmit = async (params: {
+    email: string;
+    password: string;
+    displayName?: string;
+    mode: 'signin' | 'signup';
+  }) => {
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const user =
+        params.mode === 'signup'
+          ? await signUpAiAccount(params)
+          : await signInAiAccount(params);
+      setAuthUser(user);
+      resetWorkspaceForUserSwitch(user);
+      await loadUserWorkspace(user);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Authentication failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOutAiAccount();
+    setAuthUser(null);
+    resetWorkspaceForUserSwitch(null);
+  };
+
+  // Save Plan & Convert Steps to Tasks
+  const handleSavePlanDraft = async (draft: AiPlanDraft) => {
+    if (!authUser) {
+      setActiveTab('memory');
+      setErrorBanner('Please sign in to save personal action plans to your account.');
+      return;
+    }
+    const saved = await saveUserPlan({
+      ...draft,
+      steps: addPlanStepDefaults(draft.steps),
+    });
+    if (saved) {
+      setSavedPlans((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
+      setActiveTab('plans');
+    }
+  };
+
+  const handleAddPlanTasks = async (draft: AiPlanDraft) => {
+    if (!authUser) {
+      setActiveTab('memory');
+      setErrorBanner('Please sign in to save tasks to your personal account.');
+      return;
+    }
+    const created: AiTask[] = [];
+    for (const step of (draft.steps || []).slice(0, 6)) {
+      const t = await saveUserTask({
+        title: step.title,
+        notes: step.detail || draft.title,
+        priority: 'medium',
+        status: 'todo',
+      });
+      if (t) created.push(t);
+    }
+    if (created.length > 0) {
+      setTasks((prev) => [...created, ...prev]);
+      setActiveTab('tasks');
+    }
   };
 
   if (!aiAssistantConfig.isEnabled) return null;
 
+  const statusBadgeMap: Record<AiAssistantUiState, { label: string; color: string }> = {
+    idle: { label: 'Gemini 4 • Ready', color: 'text-emerald-400' },
+    listening: { label: 'Listening...', color: 'text-rose-400' },
+    processing: { label: 'Searching Live Data...', color: 'text-cyan-400' },
+    generating: { label: 'Generating...', color: 'text-cyan-300' },
+    speaking: { label: 'Speaking (Kore)', color: 'text-amber-300' },
+    error: { label: 'Attention Needed', color: 'text-rose-400' },
+    offline: { label: 'Offline Mode', color: 'text-slate-400' },
+  };
+  const currentStatus = statusBadgeMap[uiState];
+
+  const authGateNode = (
+    <AiAccountAuthCard
+      authMode={authMode}
+      setAuthMode={setAuthMode}
+      onAuthSubmit={handleAuthSubmit}
+      authError={authError}
+      authLoading={authLoading}
+    />
+  );
+
   return (
     <>
-      {/* FLOATING AI CHAT BUTTON (Bottom-Right Corner) */}
+      {/* FLOATING LAUNCHER */}
       {!isOpen && (
-        <div className="fixed bottom-20 md:bottom-6 right-3 sm:right-6 z-40 flex items-center gap-3 animate-bounce-subtle safe-area-bottom">
-          {/* Unread Message Tooltip Preview */}
-          <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-900/90 backdrop-blur-xl border border-cyan-500/40 text-xs text-white shadow-2xl shadow-cyan-950/80 animate-fadeIn">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span>
-            </span>
-            <span className="font-medium">Need help? Ask AI Assistant</span>
-          </div>
-
+        <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40">
           <button
-            onClick={handleOpenChat}
-            className="group relative p-4 rounded-full bg-gradient-to-tr from-slate-950 via-slate-900 to-blue-950 backdrop-blur-xl border border-cyan-500/50 text-cyan-400 shadow-[0_0_30px_rgba(6,182,212,0.4)] hover:shadow-[0_0_40px_rgba(6,182,212,0.6)] hover:scale-105 active:scale-95 transition-all duration-300"
-            aria-label="Open AI Shopping Assistant"
+            type="button"
+            onClick={() => {
+              setIsOpen(true);
+              setIsMinimized(false);
+              setUnreadCount(0);
+            }}
+            aria-label="Open ZST AI Voice & Shopping Assistant"
+            className="flex items-center gap-2.5 pl-2.5 pr-4 py-2 rounded-full bg-slate-950 hover:bg-slate-900 border border-cyan-500/50 text-white shadow-2xl shadow-cyan-950/60 transition-all hover:scale-[1.03] active:scale-[0.98]"
           >
-            {/* Pulsing Glowing Outer Ring */}
-            <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 opacity-40 blur group-hover:opacity-80 transition duration-500 animate-pulse" />
-
-            <div className="relative flex items-center justify-center">
-              <Bot className="w-7 h-7 text-cyan-300 group-hover:rotate-12 transition-transform duration-300" />
-              
-              {/* Online Indicator Green Dot */}
-              <span className="absolute top-0 right-0 flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-2 border-slate-950"></span>
-              </span>
-
-              {/* Unread Badge Count */}
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center relative shrink-0">
+              <Bot className="w-5 h-5 text-white" />
               {unreadCount > 0 && (
-                <span className="absolute -top-2 -right-2 px-2 py-0.5 rounded-full bg-cyan-500 text-slate-950 font-mono text-[10px] font-bold border border-white shadow-lg">
+                <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-rose-500 text-[9px] font-bold flex items-center justify-center">
                   {unreadCount}
                 </span>
               )}
+            </div>
+            <div className="text-left">
+              <span className="text-xs font-bold block leading-none">
+                {aiAssistantConfig.aiName || 'ZST AI Companion'}
+              </span>
+              <span className="text-[10px] text-cyan-400 block mt-0.5">Voice • Store • Planner</span>
             </div>
           </button>
         </div>
       )}
 
-      {/* FLOATING CHAT WINDOW */}
+      {/* ASSISTANT PANEL / FULLSCREEN WORKSPACE */}
       {isOpen && (
         <div
-          className={`fixed z-50 flex flex-col transition-all duration-300 ${
+          className={`fixed z-50 transition-all duration-200 flex flex-col bg-slate-950 border border-slate-800 shadow-2xl overflow-hidden ${
             isFullscreen
-              ? 'inset-2 sm:inset-6 bg-slate-950/95 backdrop-blur-2xl border border-cyan-500/30 rounded-2xl shadow-2xl overflow-hidden'
+              ? 'inset-2 md:inset-6 rounded-2xl'
               : isMinimized
-              ? 'bottom-4 sm:bottom-6 right-3 sm:right-6 w-[calc(100vw-1.5rem)] sm:w-80 max-w-xs bg-slate-900/95 backdrop-blur-xl border border-cyan-500/40 rounded-2xl shadow-2xl overflow-hidden safe-area-bottom'
-              : 'bottom-2 sm:bottom-6 right-2 sm:right-6 w-[calc(100vw-1rem)] sm:w-[440px] h-[86vh] sm:h-[640px] max-h-[90vh] bg-slate-950/95 backdrop-blur-2xl border border-cyan-500/40 rounded-2xl shadow-2xl shadow-cyan-950/80 overflow-hidden safe-area-bottom'
+              ? 'bottom-20 md:bottom-6 right-4 md:right-6 w-80 h-14 rounded-2xl'
+              : 'bottom-20 md:bottom-6 right-3 md:right-6 w-[calc(100vw-24px)] sm:w-[440px] h-[78vh] sm:h-[640px] max-h-[88vh] rounded-2xl'
           }`}
         >
-          {/* HEADER BAR */}
-          <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 px-4 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0 select-none">
-            <div className="flex items-center gap-3">
-              <div className="relative p-2 rounded-xl bg-cyan-950/80 border border-cyan-500/40 text-cyan-400">
-                <Bot className="w-5 h-5 text-cyan-300" />
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-slate-950" />
+          {/* TOP HEADER */}
+          <div className="px-3.5 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center shrink-0">
+                <Bot className="w-4 h-4 text-white" />
               </div>
-              <div>
-                <h3 className="text-xs font-bold text-white font-serif tracking-wide flex items-center gap-1.5">
-                  <span>{aiAssistantConfig.aiName || "Zafar AI Shopping Assistant"}</span>
-                  <span className="px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/30 text-cyan-300 text-[9px] font-mono">
-                    ONLINE
-                  </span>
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-white truncate">
+                  {aiAssistantConfig.aiName || 'ZST AI Companion'}
                 </h3>
-                <p className="text-[10px] text-slate-400 font-light flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                  <span>Live Showroom Sales Consultant</span>
+                <p className={`text-[10px] font-mono flex items-center gap-1 ${currentStatus.color}`}>
+                  <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                  <span>{currentStatus.label}</span>
                 </p>
               </div>
             </div>
 
-            {/* Window Controls */}
-            <div className="flex items-center gap-1">
-              <button
-                onClick={handleToggleMinimize}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                title={isMinimized ? "Expand" : "Minimize"}
-              >
-                <Minus className="w-4 h-4" />
-              </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {authUser ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('memory')}
+                  className="px-2 py-1 rounded-md bg-emerald-950/60 border border-emerald-500/30 text-[10px] text-emerald-300 font-semibold truncate max-w-[90px]"
+                  title={`Signed in as ${authUser.email}`}
+                >
+                  {authUser.displayName}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('memory')}
+                  className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[10px] text-cyan-300 font-semibold"
+                >
+                  Sign In
+                </button>
+              )}
 
               <button
-                onClick={handleToggleFullscreen}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                title={isFullscreen ? "Restore" : "Fullscreen"}
+                type="button"
+                onClick={() => setIsMinimized(!isMinimized)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                title={isMinimized ? 'Expand' : 'Minimize'}
               >
-                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                <Minus className="w-3.5 h-3.5" />
               </button>
-
               <button
-                onClick={handleCloseChat}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/80 transition-colors"
-                title="Close Chat"
+                type="button"
+                onClick={() => {
+                  setIsMinimized(false);
+                  setIsFullscreen(!isFullscreen);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 hidden sm:inline-flex"
+                title="Toggle Fullscreen"
               >
-                <X className="w-4 h-4" />
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  koreVoicePlayer.stop();
+                  stopListening();
+                  setIsOpen(false);
+                  setIsFullscreen(false);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/60"
+                title="Close"
+              >
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          {/* MINIMIZED STATE CONTENT */}
-          {isMinimized ? (
-            <div
-              onClick={handleToggleMinimize}
-              className="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-900/80 transition-colors"
-            >
-              <span className="text-xs font-bold text-cyan-300">AI Assistant Minimized</span>
-              <span className="text-[10px] text-slate-400">Click to resume</span>
-            </div>
-          ) : (
+          {!isMinimized && (
             <>
-              {/* MESSAGES SCROLL AREA */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px]">
-                
-                {messages.map((msg) => {
-                  const isUser = msg.sender === 'user';
+              {/* WORKSPACE NAVIGATION TABS */}
+              <div className="px-2 py-1.5 bg-slate-900/70 border-b border-slate-800 grid grid-cols-5 gap-1 shrink-0">
+                {[
+                  { id: 'chat' as WorkspaceTab, label: 'Chat', icon: MessageSquare },
+                  { id: 'chats' as WorkspaceTab, label: 'History', icon: History },
+                  { id: 'plans' as WorkspaceTab, label: 'Plans', icon: Bookmark },
+                  { id: 'tasks' as WorkspaceTab, label: 'Tasks', icon: ListTodo },
+                  { id: 'memory' as WorkspaceTab, label: 'Account', icon: Brain },
+                ].map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    className={`py-1.5 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-colors ${
+                      activeTab === id
+                        ? 'bg-cyan-600 text-slate-950'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
 
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} space-y-2 animate-fadeIn`}
-                    >
-                      <div className="flex items-end gap-2 max-w-[90%]">
-                        {!isUser && (
-                          <div className="w-7 h-7 rounded-lg bg-cyan-950 border border-cyan-500/40 text-cyan-300 flex items-center justify-center shrink-0 mb-1">
-                            <Bot className="w-4 h-4" />
-                          </div>
-                        )}
-
-                        <div
-                          className={`p-3.5 rounded-2xl text-xs leading-relaxed ${
-                            isUser
-                              ? 'bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-br-none shadow-lg shadow-blue-950/50'
-                              : 'bg-slate-900/90 border border-slate-800 text-slate-200 rounded-bl-none shadow-xl'
-                          }`}
-                        >
-                          {/* Message Text */}
-                          <div className="whitespace-pre-wrap font-sans font-normal">
-                            {msg.text}
-                          </div>
-
-                          {/* RECOMMENDED PRODUCTS CARDS */}
-                          {msg.recommendedProducts && msg.recommendedProducts.length > 0 && (
-                            <div className="mt-3.5 space-y-3 pt-3 border-t border-slate-800">
-                              <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider block font-mono">
-                                💎 Recommended Showroom Products
-                              </span>
-
-                              <div className="grid grid-cols-1 gap-2.5">
-                                {msg.recommendedProducts.map((prod) => {
-                                  const fullProduct = findProductByNameOrId(prod.id || prod.name);
-
-                                  return (
-                                    <div
-                                      key={prod.id}
-                                      className="p-3 rounded-xl bg-slate-950 border border-slate-800/90 hover:border-cyan-500/40 transition-all flex items-start gap-3"
-                                    >
-                                      <img
-                                        src={normalizeProductImage(prod.image, prod.category, prod.name)}
-                                        alt={prod.name}
-                                        onError={(e) => handleImageError(e, prod.category, prod.name)}
-                                        className="w-16 h-16 rounded-lg object-cover bg-slate-900 border border-slate-800 shrink-0"
-                                      />
-                                      <div className="flex-1 min-w-0">
-                                        <div className="flex items-center justify-between gap-1">
-                                          <span className="text-[10px] text-cyan-400 font-mono font-bold truncate">
-                                            {prod.brand || 'Zafar Sarwar Traders'}
-                                          </span>
-                                          <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 text-[9px] font-mono">
-                                            {prod.stockStatus || 'In Stock'}
-                                          </span>
-                                        </div>
-
-                                        <h4 className="text-xs font-bold text-white font-serif truncate leading-tight mt-0.5">
-                                          {prod.name}
-                                        </h4>
-
-                                        <span className="text-xs font-bold text-emerald-400 font-mono block mt-1">
-                                          {prod.price || 'Call for Price'}
-                                        </span>
-
-                                        {prod.features && prod.features.length > 0 && (
-                                          <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">
-                                            • {prod.features[0]}
-                                          </p>
-                                        )}
-
-                                        {/* Action Buttons for Recommended Product */}
-                                        <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                                          {fullProduct && onViewProduct && (
-                                            <button
-                                              onClick={() => onViewProduct(fullProduct)}
-                                              className="px-2.5 py-1 rounded-lg bg-blue-600/30 hover:bg-blue-600 text-blue-300 hover:text-white text-[10px] font-bold flex items-center gap-1 transition-colors"
-                                            >
-                                              <Eye className="w-3 h-3" />
-                                              <span>View</span>
-                                            </button>
-                                          )}
-
-                                          {fullProduct && onAddToCart && (
-                                            <button
-                                              onClick={() => onAddToCart(fullProduct)}
-                                              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold flex items-center gap-1 transition-colors shadow-sm"
-                                            >
-                                              <ShoppingBag className="w-3 h-3" />
-                                              <span>Add Cart</span>
-                                            </button>
-                                          )}
-
-                                          <button
-                                            onClick={() => handleProductWhatsAppOrder(prod.name, prod.price)}
-                                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center gap-1 transition-colors"
-                                          >
-                                            <MessageSquare className="w-3 h-3" />
-                                            <span>WhatsApp</span>
-                                          </button>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* PRODUCT COMPARISON TABLE */}
-                          {msg.comparisonTable && msg.comparisonTable.products && (
-                            <div className="mt-3.5 pt-3 border-t border-slate-800 space-y-2">
-                              <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block font-mono">
-                                ⚖️ Product Comparison Matrix
-                              </span>
-
-                              <div className="overflow-x-auto rounded-xl border border-slate-800">
-                                <table className="w-full text-left text-[10px] text-slate-300">
-                                  <thead className="bg-slate-950 text-slate-400 font-mono uppercase text-[9px]">
-                                    <tr>
-                                      <th className="p-2 border-b border-slate-800">Product</th>
-                                      <th className="p-2 border-b border-slate-800">Brand</th>
-                                      <th className="p-2 border-b border-slate-800">Price</th>
-                                      <th className="p-2 border-b border-slate-800">Warranty</th>
-                                      <th className="p-2 border-b border-slate-800">Status</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-slate-800/60 bg-slate-950/60">
-                                    {msg.comparisonTable.products.map((item, idx) => (
-                                      <tr key={idx} className="hover:bg-slate-900/60">
-                                        <td className="p-2 font-bold text-white">{item.name}</td>
-                                        <td className="p-2 text-cyan-400 font-mono">{item.brand || 'ZST'}</td>
-                                        <td className="p-2 text-emerald-400 font-mono font-bold">{item.price}</td>
-                                        <td className="p-2 text-slate-300">{item.warranty || 'Original'}</td>
-                                        <td className="p-2 text-slate-300">{item.availability || 'In Stock'}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* RECOMMENDED CATEGORY CARD */}
-                          {msg.recommendedCategory && (
-                            <div className="mt-3 p-3 rounded-xl bg-slate-950 border border-cyan-500/30 flex items-center justify-between gap-2">
-                              <div>
-                                <span className="text-[10px] text-cyan-400 font-mono font-bold uppercase block">
-                                  📁 Featured Store Category
-                                </span>
-                                <h4 className="text-xs font-bold text-white font-serif mt-0.5">
-                                  {msg.recommendedCategory.name}
-                                </h4>
-                                {msg.recommendedCategory.description && (
-                                  <p className="text-[10px] text-slate-400 font-light mt-0.5">
-                                    {msg.recommendedCategory.description}
-                                  </p>
-                                )}
-                              </div>
-                              <button
-                                onClick={() => {
-                                  if (onSelectCategory && msg.recommendedCategory?.id) {
-                                    onSelectCategory(msg.recommendedCategory.id);
-                                    const el = document.getElementById('products');
-                                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                                  }
-                                }}
-                                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-[10px] font-bold flex items-center gap-1 shrink-0 transition-all shadow-md"
-                              >
-                                <span>View Category</span>
-                                <ArrowRight className="w-3 h-3" />
-                              </button>
-                            </div>
-                          )}
-
-                          {/* DELIVERY INFORMATION CARD */}
-                          {msg.deliveryInfoCard && (
-                            <div className="mt-3 p-3 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-2">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-bold text-emerald-400 uppercase font-mono flex items-center gap-1">
-                                  <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                                  <span>City Delivery Details: {msg.deliveryInfoCard.cityName}</span>
-                                </span>
-                                <span className="px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/40 text-emerald-300 text-[9px] font-mono font-bold">
-                                  PKR {msg.deliveryInfoCard.deliveryFee}
-                                </span>
-                              </div>
-
-                              <div className="text-[11px] text-slate-200 font-medium">
-                                Estimated Delivery Time: <span className="text-emerald-300 font-mono font-bold">{msg.deliveryInfoCard.estimatedDays}</span>
-                              </div>
-
-                              {msg.deliveryInfoCard.notes && (
-                                <p className="text-[10px] text-slate-400 font-light leading-relaxed">
-                                  • {msg.deliveryInfoCard.notes}
-                                </p>
-                              )}
-
-                              <button
-                                onClick={() => {
-                                  const text = `Hello Zafar Sarwar Traders, I am inquiring regarding delivery details to ${msg.deliveryInfoCard?.cityName}.`;
-                                  const waUrl = `https://wa.me/${(config.phone || '923108002863').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(text)}`;
-                                  window.open(waUrl, '_blank');
-                                }}
-                                className="w-full py-1.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[10px] font-bold flex items-center justify-center gap-1.5 transition-all"
-                              >
-                                <MessageSquare className="w-3 h-3" />
-                                <span>Confirm Delivery on WhatsApp</span>
-                              </button>
-                            </div>
-                          )}
-
-                          {/* WHATSAPP ESCALATION BUTTON */}
-                          {msg.needsWhatsAppEscalation && (
-                            <div className="mt-3 p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 space-y-2">
-                              <p className="text-[10px] text-slate-200">
-                                Need custom quotations, exact architectural sizing, or immediate team assistance?
-                              </p>
-                              <button
-                                onClick={() => {
-                                  const text = `Hello Zafar Sarwar Traders, I would like to consult with your showroom team directly regarding my requirements.`;
-                                  const waUrl = `https://wa.me/${(config.phone || '923108002863').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(text)}`;
-                                  window.open(waUrl, '_blank');
-                                }}
-                                className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all shadow-md"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5" />
-                                <span>Chat Directly on WhatsApp</span>
-                              </button>
-                            </div>
-                          )}
-
-                          {/* LAUNCH PLANNER CARD */}
-                          {msg.launchPlanner && (
-                            <div className="mt-3 p-3 rounded-xl bg-gradient-to-r from-purple-950/80 to-blue-950/80 border border-purple-500/40 space-y-2">
-                              <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
-                                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                                <span>AI Bathroom Planner Tool Available</span>
-                              </span>
-                              <p className="text-[10px] text-slate-300">
-                                Want to customize your room dimensions and budget scale live? Launch the full designer below!
-                              </p>
-                              <button
-                                onClick={() => {
-                                  if (onOpenPlanner) onOpenPlanner();
-                                  const el = document.getElementById('bathroom-planner');
-                                  if (el) el.scrollIntoView({ behavior: 'smooth' });
-                                }}
-                                className="w-full py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all shadow-md"
-                              >
-                                <span>Launch AI Bathroom Planner</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-
-                          {/* SMART TOOLS CARDS */}
-                          {msg.suggestedSmartTool && msg.suggestedSmartTool !== 'bathroom_planner' && (
-                            <div className="mt-3 p-3 rounded-xl bg-gradient-to-r from-cyan-950/80 to-slate-900 border border-cyan-500/40 space-y-2">
-                              <span className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5 font-mono">
-                                <Sliders className="w-3.5 h-3.5 text-cyan-400" />
-                                <span>
-                                  {msg.suggestedSmartTool === 'cement_estimator' && 'Material & Cement Estimator'}
-                                  {msg.suggestedSmartTool === 'tank_calculator' && 'Water Tank & Pump Calculator'}
-                                  {msg.suggestedSmartTool === 'tile_calculator' && 'Tile Box & Area Estimator'}
-                                </span>
-                              </span>
-                              <p className="text-[10px] text-slate-300">
-                                Launch our official engineering calculators to calculate exact quantities and estimates:
-                              </p>
-                              <button
-                                onClick={() => {
-                                  const el = document.getElementById('smart-tools') || document.getElementById('products');
-                                  if (el) el.scrollIntoView({ behavior: 'smooth' });
-                                }}
-                                className="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all shadow-md"
-                              >
-                                <span>Open Interactive Calculator</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-
-                          <span className="text-[9px] text-slate-400/80 block text-right mt-1 font-mono">
-                            {msg.timestamp}
-                          </span>
-                        </div>
+              {/* MAIN VIEWPORT */}
+              <div className="flex-1 overflow-y-auto bg-slate-950">
+                {activeTab === 'chat' && (
+                  <div className="p-3 space-y-3">
+                    {/* Mode & Language Bar */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-900">
+                      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                        {[
+                          { id: 'auto' as const, label: 'Smart Auto' },
+                          { id: 'website' as const, label: 'Store' },
+                          { id: 'planning' as const, label: 'Planner' },
+                          { id: 'budget' as const, label: 'Budget' },
+                          { id: 'general' as const, label: 'General' },
+                        ].map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setSelectedMode(m.id)}
+                            className={`px-2 py-1 rounded-md text-[10px] font-semibold shrink-0 transition-colors ${
+                              selectedMode === m.id
+                                ? 'bg-slate-800 text-cyan-300 border border-cyan-500/40'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
                       </div>
 
-                      {/* SUGGESTED REPLIES CHIPS FOR THIS MESSAGE */}
-                      {msg.suggestedReplies && msg.suggestedReplies.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pl-9 mt-1">
-                          {msg.suggestedReplies.map((reply, rIdx) => (
-                            <button
-                              key={rIdx}
-                              onClick={() => handleQuickActionClick(reply)}
-                              className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-cyan-950 border border-slate-800 hover:border-cyan-500/50 text-slate-300 hover:text-cyan-300 text-[10px] font-semibold transition-all flex items-center gap-1 shadow-sm"
-                            >
-                              <span>{reply}</span>
-                              <ChevronRight className="w-3 h-3 text-cyan-400" />
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      <select
+                        value={preferredLanguage}
+                        onChange={(e) => setPreferredLanguage(e.target.value as any)}
+                        aria-label="Assistant Language"
+                        className="px-2 py-1 rounded-md bg-slate-900 border border-slate-800 text-[10px] text-slate-300"
+                      >
+                        <option value="auto">Lang: Auto</option>
+                        <option value="en">English</option>
+                        <option value="roman">Roman Urdu</option>
+                        <option value="ur">اردو (Urdu)</option>
+                      </select>
                     </div>
-                  );
-                })}
 
-                {/* TYPING ANIMATION INDICATOR */}
-                {isTyping && (
-                  <div className="flex items-center gap-2 text-slate-400 text-xs animate-pulse">
-                    <div className="w-7 h-7 rounded-lg bg-cyan-950 border border-cyan-500/40 text-cyan-300 flex items-center justify-center shrink-0">
-                      <Bot className="w-4 h-4" />
-                    </div>
-                    <div className="px-3.5 py-2 rounded-2xl bg-slate-900 border border-slate-800 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-ping" />
-                      <span className="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-ping delay-100" />
-                      <span className="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-ping delay-200" />
-                      <span className="text-[10px] text-slate-400 font-mono ml-1">Searching live catalog...</span>
-                    </div>
+                    {/* Offline / Error Alert */}
+                    {uiState === 'offline' && (
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-amber-500/40 text-amber-200 text-[11px] flex items-center gap-2">
+                        <WifiOff className="w-4 h-4 shrink-0" />
+                        <span>Offline: Reconnect to stream responses or hear Kore voice.</span>
+                      </div>
+                    )}
+
+                    {errorBanner && (
+                      <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[11px] flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                          <span>{errorBanner}</span>
+                        </div>
+                        {lastFailedPrompt && (
+                          <button
+                            type="button"
+                            onClick={() => handleSendMessage(lastFailedPrompt)}
+                            className="px-2 py-0.5 rounded bg-rose-800 text-white text-[10px] font-bold shrink-0"
+                          >
+                            Retry
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Messages */}
+                    {messages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+                      >
+                        <div
+                          className={`max-w-[92%] rounded-2xl p-3 ${
+                            msg.sender === 'user'
+                              ? 'bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-br-sm shadow-md'
+                              : 'bg-slate-900 border border-slate-800 text-slate-100 rounded-bl-sm'
+                          }`}
+                        >
+                          {msg.sender === 'user' ? (
+                            <div>
+                              <p className="text-xs leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                              <span className="text-[9px] text-cyan-100/80 block text-right mt-1 font-mono tabular-nums">
+                                {msg.timestamp}
+                              </span>
+                            </div>
+                          ) : (
+                            <AiMessageRichCards
+                              msg={msg}
+                              allProducts={products}
+                              isSignedIn={Boolean(authUser)}
+                              koreState={koreState}
+                              onPlayVoice={(m) =>
+                                koreVoicePlayer.play({
+                                  messageId: m.id,
+                                  text: m.text,
+                                  language: m.language,
+                                  onPlaybackStart: stopListening,
+                                })
+                              }
+                              onPauseVoice={() => koreVoicePlayer.pause()}
+                              onResumeVoice={() => koreVoicePlayer.resume()}
+                              onStopVoice={() => koreVoicePlayer.stop()}
+                              onNavigateProduct={handleNavigateProduct}
+                              onAddToCart={(prod, qty = 1, variantName) => {
+                                onAddToCart?.(prod, qty, undefined, undefined, undefined, variantName);
+                              }}
+                              onConfirmCartProposal={(msgId, proposal) => {
+                                const found = products.find((p) => p.id === proposal.product.id);
+                                if (found && onAddToCart) {
+                                  onAddToCart(
+                                    found,
+                                    proposal.quantity,
+                                    undefined,
+                                    undefined,
+                                    undefined,
+                                    proposal.variantName
+                                  );
+                                }
+                                setMessages((prev) =>
+                                  prev.map((m) =>
+                                    m.id === msgId && m.cartActionProposal
+                                      ? {
+                                          ...m,
+                                          cartActionProposal: { ...m.cartActionProposal, confirmed: true },
+                                          text: `${m.text}\n\nAdded **${proposal.product.name}** (Qty ${proposal.quantity}) to your cart.`,
+                                        }
+                                      : m
+                                  )
+                                );
+                              }}
+                              onDismissCartProposal={(msgId) => {
+                                setMessages((prev) =>
+                                  prev.map((m) =>
+                                    m.id === msgId ? { ...m, cartActionProposal: null } : m
+                                  )
+                                );
+                              }}
+                              onSavePlanDraft={handleSavePlanDraft}
+                              onAddPlanTasks={handleAddPlanTasks}
+                              onSelectCategory={(cat: CategoryCard) => onSelectCategory?.(cat.id)}
+                              onOpenPlanner={onOpenPlanner}
+                              onLoadMoreCatalog={(nextPage) => {
+                                const lastUser = [...messages].reverse().find((m) => m.sender === 'user');
+                                if (lastUser) handleSendMessage(lastUser.text, { page: nextPage });
+                              }}
+                              onQuickReply={(reply) => handleSendMessage(reply)}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    <div ref={messagesEndRef} />
                   </div>
                 )}
 
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* QUICK ACTION BUTTONS BAR */}
-              <div className="p-2 bg-slate-950 border-t border-slate-800 shrink-0">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                  <button
-                    onClick={() => handleQuickActionClick('Browse Products')}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] font-semibold flex items-center gap-1 shrink-0 transition-colors"
-                  >
-                    <ShoppingBag className="w-3 h-3 text-blue-400" />
-                    <span>Browse Products</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleQuickActionClick('Bathroom Planner')}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] font-semibold flex items-center gap-1 shrink-0 transition-colors"
-                  >
-                    <Sparkles className="w-3 h-3 text-amber-400" />
-                    <span>Bathroom Planner</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleQuickActionClick('Trending Products')}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] font-semibold flex items-center gap-1 shrink-0 transition-colors"
-                  >
-                    <TrendingUp className="w-3 h-3 text-emerald-400" />
-                    <span>Trending Products</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleQuickActionClick('Contact Us')}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] font-semibold flex items-center gap-1 shrink-0 transition-colors"
-                  >
-                    <MapPin className="w-3 h-3 text-rose-400" />
-                    <span>Shop Location</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleQuickActionClick('Order on WhatsApp')}
-                    className="px-2.5 py-1.5 rounded-xl bg-emerald-950 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-900 text-[10px] font-bold flex items-center gap-1 shrink-0 transition-colors"
-                  >
-                    <MessageSquare className="w-3 h-3 text-emerald-400" />
-                    <span>WhatsApp</span>
-                  </button>
-                </div>
-
-                {/* INPUT BAR */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }}
-                  className="flex items-center gap-2 mt-1.5"
-                >
-                  <input
-                    type="text"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder="Ask about faucets, showers, prices, specs..."
-                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors font-sans"
+                {activeTab === 'chats' && (
+                  <AiChatsPanel
+                    chats={savedChats}
+                    activeChatId={activeChatId}
+                    isSignedIn={Boolean(authUser)}
+                    onNewChat={() => {
+                      setActiveChatId(null);
+                      setMessages([createWelcomeMessage(aiAssistantConfig)]);
+                      setActiveTab('chat');
+                    }}
+                    onSelectChat={(chat) => {
+                      setActiveChatId(chat.id);
+                      setMessages(
+                        chat.messages?.length ? chat.messages : [createWelcomeMessage(aiAssistantConfig)]
+                      );
+                      setActiveTab('chat');
+                    }}
+                    onRenameChat={async (chat, newTitle) => {
+                      const updated = await saveUserChat({ ...chat, title: newTitle });
+                      if (updated) {
+                        setSavedChats((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+                      }
+                    }}
+                    onDeleteChat={async (chatId) => {
+                      await deleteUserChatSession(chatId);
+                      setSavedChats((prev) => prev.filter((c) => c.id !== chatId));
+                      if (activeChatId === chatId) {
+                        setActiveChatId(null);
+                        setMessages([createWelcomeMessage(aiAssistantConfig)]);
+                      }
+                    }}
+                    authGate={authGateNode}
                   />
+                )}
 
-                  <button
-                    type="submit"
-                    disabled={!input.trim() || isTyping}
-                    className="p-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 text-white hover:opacity-90 disabled:opacity-40 shadow-lg shadow-cyan-950 transition-all shrink-0"
-                    title="Send Message"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </form>
+                {activeTab === 'plans' && (
+                  <AiPlansPanel
+                    plans={savedPlans}
+                    isSignedIn={Boolean(authUser)}
+                    onTogglePlanStep={async (plan, stepId) => {
+                      const updatedSteps = (plan.steps || []).map((s) =>
+                        s.id === stepId ? { ...s, done: !s.done } : s
+                      );
+                      const updated = await saveUserPlan({ ...plan, steps: updatedSteps });
+                      if (updated) {
+                        setSavedPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                      }
+                    }}
+                    onDeletePlan={async (planId) => {
+                      await deleteUserPlanById(planId);
+                      setSavedPlans((prev) => prev.filter((p) => p.id !== planId));
+                    }}
+                    onAskPlanInChat={(prompt) => {
+                      setSelectedMode('planning');
+                      setActiveTab('chat');
+                      handleSendMessage(prompt);
+                    }}
+                    authGate={authGateNode}
+                  />
+                )}
+
+                {activeTab === 'tasks' && (
+                  <AiTasksPanel
+                    tasks={tasks}
+                    isSignedIn={Boolean(authUser)}
+                    onCreateTask={async (title, priority, dueDate) => {
+                      const saved = await saveUserTask({ title, priority, dueDate, status: 'todo' });
+                      if (saved) setTasks((prev) => [saved, ...prev]);
+                    }}
+                    onToggleTask={async (task) => {
+                      const nextStatus = task.status === 'done' ? 'todo' : 'done';
+                      const saved = await saveUserTask({ ...task, status: nextStatus });
+                      if (saved) {
+                        setTasks((prev) => prev.map((t) => (t.id === saved.id ? saved : t)));
+                      }
+                    }}
+                    onDeleteTask={async (taskId) => {
+                      await deleteUserTaskById(taskId);
+                      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+                    }}
+                    authGate={authGateNode}
+                  />
+                )}
+
+                {activeTab === 'memory' && (
+                  <AiMemoryAndAccountPanel
+                    user={authUser}
+                    memories={memories}
+                    autoSpeak={autoSpeak}
+                    onToggleAutoSpeak={() => setAutoSpeak((v) => !v)}
+                    onSaveMemory={async (item) => {
+                      const saved = await saveUserMemoryItem(item);
+                      if (saved) {
+                        setMemories((prev) => {
+                          const filtered = prev.filter((m) => m.id !== saved.id && m.key !== saved.key);
+                          return [saved, ...filtered];
+                        });
+                      }
+                    }}
+                    onDeleteMemory={async (id) => {
+                      await deleteUserMemoryItem(id);
+                      setMemories((prev) => (id ? prev.filter((m) => m.id !== id) : []));
+                    }}
+                    onSignOut={handleSignOut}
+                    authGate={authGateNode}
+                  />
+                )}
               </div>
+
+              {/* BOTTOM COMPOSER BAR (Shown in Chat Tab) */}
+              {activeTab === 'chat' && (
+                <div className="p-2.5 bg-slate-900 border-t border-slate-800 space-y-2 shrink-0">
+                  {/* Shortcut Strip */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveChatId(null);
+                        setMessages([createWelcomeMessage(aiAssistantConfig)]);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[10px] font-semibold flex items-center gap-1 shrink-0"
+                    >
+                      <Plus className="w-3 h-3 text-cyan-400" />
+                      <span>New Chat</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendMessage('Show latest faucets & showers')}
+                      className="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[10px] font-semibold flex items-center gap-1 shrink-0"
+                    >
+                      <ShoppingBag className="w-3 h-3 text-blue-400" />
+                      <span>Store</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendMessage('Create a budget-friendly bathroom & plumbing plan')}
+                      className="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[10px] font-semibold flex items-center gap-1 shrink-0"
+                    >
+                      <Briefcase className="w-3 h-3 text-amber-400" />
+                      <span>Plan Builder</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendMessage('Check delivery fee to Lahore')}
+                      className="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[10px] font-semibold flex items-center gap-1 shrink-0"
+                    >
+                      <Calculator className="w-3 h-3 text-emerald-400" />
+                      <span>Delivery Fee</span>
+                    </button>
+                    {koreState.status === 'playing' && (
+                      <button
+                        type="button"
+                        onClick={() => koreVoicePlayer.stop()}
+                        className="px-2 py-1 rounded-lg bg-amber-950 border border-amber-500/40 text-amber-200 text-[10px] font-bold flex items-center gap-1 shrink-0"
+                      >
+                        <Volume2 className="w-3 h-3" />
+                        <span>Stop Voice</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Listening / Input Row */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={isListening ? stopListening : startListening}
+                      className={`p-2.5 rounded-xl border transition-all shrink-0 ${
+                        isListening
+                          ? 'bg-rose-600 border-rose-400 text-white animate-pulse'
+                          : 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-cyan-300'
+                      }`}
+                      title={isListening ? 'Stop Listening' : 'Speak (Voice Input)'}
+                    >
+                      {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                    </button>
+
+                    <input
+                      type="text"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder={
+                        isListening
+                          ? 'Listening... speak in Urdu or English (tap mic to stop)'
+                          : 'Ask about products, delivery, plans, budgets, or anything...'
+                      }
+                      className="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                    />
+
+                    {uiState === 'generating' || uiState === 'processing' ? (
+                      <button
+                        type="button"
+                        onClick={() => streamAbortRef.current?.abort()}
+                        className="p-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white shrink-0"
+                        title="Stop Generating"
+                      >
+                        <Square className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={!input.trim()}
+                        className="p-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 text-white hover:opacity-90 disabled:opacity-40 shrink-0"
+                        title="Send Message"
+                      >
+                        <Send className="w-4 h-4" />
+                      </button>
+                    )}
+                  </form>
+                </div>
+              )}
             </>
           )}
-
         </div>
       )}
     </>

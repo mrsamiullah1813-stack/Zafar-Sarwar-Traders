@@ -30,6 +30,7 @@ import {
 } from '../types';
 import { defaultBuildMaterialEstimatorConfig } from '../data/defaultEstimatorConfig';
 import { calculateCementEstimate, getAvailableCementProducts } from '../utils/cementEstimatorEngine';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 interface BuildMaterialEstimatorProps {
   products: Product[];
@@ -709,10 +710,11 @@ export const BuildMaterialEstimator: React.FC<BuildMaterialEstimatorProps> = ({
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <img
-                            src={product.image || 'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?auto=format&fit=crop&w=400&q=80'}
+                            src={resolveProductImage(product)}
                             alt={product.name}
                             className="w-12 h-12 rounded-xl object-cover border border-slate-800 shrink-0"
                             referrerPolicy="no-referrer"
+                            onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product))}
                           />
                           <div className="min-w-0">
                             <h4 className="text-xs font-bold text-white truncate">{product.name}</h4>

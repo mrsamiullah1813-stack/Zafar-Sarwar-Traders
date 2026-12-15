@@ -11,7 +11,7 @@ import {
   Edit
 } from 'lucide-react';
 import { Product, FeaturedCarouselSettings } from '../types';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 import { getProductPricingDetails } from '../utils/pricingUtils';
 import { ProductCardRating } from './ProductCardRating';
 import { ProductLikeButton } from './ProductLikeButton';
@@ -404,16 +404,23 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
                         ? 'p-6 sm:p-7 h-[230px] sm:h-[250px] bg-gradient-to-b from-[#FAF8F5] via-white to-[#F5F1EB] shadow-inner' 
                         : 'p-4 sm:p-5 h-[190px] sm:h-[210px] bg-gradient-to-b from-[#FAF8F5] to-[#F2EDE6]'
                     }`}>
-                      <img
-                        src={resolveProductImage(product)}
-                        alt={product.name}
-                        loading="lazy"
-                        decoding="async"
-                        onError={(e) => handleImageError(e, product.category, product.name)}
-                        className={`w-full h-full object-contain mix-blend-multiply transition-transform duration-700 ${
-                          isCenter ? 'hover:scale-105' : ''
-                        }`}
-                      />
+                      {(() => {
+                        const slideImg = resolveProductImage(product);
+                        return (
+                          <img
+                            key={`${product.id}-${slideImg}`}
+                            src={slideImg}
+                            alt={product.name}
+                            referrerPolicy="no-referrer"
+                            loading={slideImg.startsWith('data:') ? 'eager' : 'lazy'}
+                            decoding="async"
+                            onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
+                            className={`w-full h-full object-contain mix-blend-multiply transition-transform duration-700 ${
+                              isCenter ? 'hover:scale-105' : ''
+                            }`}
+                          />
+                        );
+                      })()}
 
                       {/* Center Card "View Full Details" Hint */}
                       {isCenter && (

@@ -1682,6 +1682,7 @@ export default function App() {
             onOpenPlanner={() => {
               handleOpenSmartTool('bathroom-planner');
             }}
+            onNavigate={navigateTo}
           />
         </Suspense>
       )}

@@ -84,7 +84,7 @@ import { getPatternLockStatus, savePatternLock, togglePatternLock } from '../ser
 import { Product, ProductCategory, ProductVideo, BusinessConfig, GalleryItem, ProductBrand, StatCounter, AiDesignerConfig, AiAssistantConfig, ContactPerson, ThemeSettings, HeroSettings, BuildMaterialEstimatorConfig, SmartToolsSettings, FittingBuilderConfig, FeaturedCarouselSettings } from '../types';
 import { getAdminPin, setAdminPin, loadPlannerConfig, savePlannerConfig, loadBuildMaterialEstimatorConfig, saveBuildMaterialEstimatorConfig, loadAiAssistantConfig, saveAiAssistantConfig, loadThemeSettings, saveThemeSettings, loadHeroSettings, saveHeroSettings, loadSmartToolsSettings, saveSmartToolsSettings, loadFittingBuilderConfig, saveFittingBuilderConfig, loadAnnouncementSettings, saveAnnouncementSettings, loadFeaturedCarouselSettings, saveFeaturedCarouselSettings, deleteProductFromStorage, saveStoredProducts, saveStoredProductSingle, deleteCategoryFromStorage, saveStoredCategories, saveStoredCategorySingle, deleteBrandFromStorage, saveStoredBrands, saveStoredBrandSingle } from '../utils/storage';
 import { resetToHome } from '../utils/navigationHistory';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { normalizeProductImage, normalizeRawImagePath, resolveProductImage, handleImageError } from '../utils/imageUtils';
 
 interface AdminDashboardProps {
   products: Product[];
@@ -2155,8 +2155,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex items-start gap-3">
                           <div className="w-14 h-14 rounded-xl bg-slate-950 border border-slate-800 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
                             <img
-                              src={brand.logo || 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=200&q=80'}
+                              src={normalizeProductImage(brand.logo, brand.name)}
                               alt={brand.name}
+                              onError={(e) => handleImageError(e, brand.name)}
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-cover rounded-lg"
                             />
@@ -2300,8 +2301,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex items-start gap-3.5 pt-2">
                           {contact.profilePhoto ? (
                             <img
-                              src={contact.profilePhoto}
+                              src={normalizeRawImagePath(contact.profilePhoto)}
                               alt={contact.fullName}
+                              onError={(e) => handleImageError(e, contact.designation, contact.fullName)}
                               className="w-14 h-14 rounded-2xl object-cover border border-slate-700/80 shadow-md shrink-0"
                             />
                           ) : (
@@ -3305,7 +3307,7 @@ const ProductEditorModal: React.FC<{
     categoryId: product?.categoryId || categories[0]?.id || 'bathroom-accessories',
     brand: product?.brand || 'ZAFAR SARWAR TRADERS',
     price: product?.price || 'PKR Call for Price',
-    image: product?.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
+    image: product?.image || '',
     images: product?.images || [],
     description: product?.description || '',
     features: product?.features || ['100% Genuine Certified', 'Warranty Included'],
@@ -3429,7 +3431,7 @@ const ProductEditorModal: React.FC<{
       categoryId: formData.categoryId,
       brand: formData.brand || 'ZAFAR SARWAR TRADERS',
       price: formData.price || 'Call for Price',
-      image: formData.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
+      image: normalizeRawImagePath(formData.image),
       images: formData.images || [],
       description: formData.description || 'Luxury sanitaryware item from Zafar Sarwar Traders.',
       features: formData.features && formData.features.length > 0 ? formData.features : ['100% Genuine Quality'],
@@ -3684,7 +3686,7 @@ const CategoryEditorModal: React.FC<{
     id: category?.id || `cat-${Date.now()}`,
     name: category?.name || '',
     description: category?.description || '',
-    image: category?.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
+    image: category?.image || '',
     itemCount: category?.itemCount || 0,
     iconName: category?.iconName || 'Droplet',
     group: category?.group || 'sanitary'
@@ -3697,7 +3699,7 @@ const CategoryEditorModal: React.FC<{
       id: formData.id || `cat-${Date.now()}`,
       name: formData.name,
       description: formData.description || 'Collection of premium products.',
-      image: formData.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
+      image: normalizeRawImagePath(formData.image),
       itemCount: formData.itemCount || 0,
       iconName: formData.iconName || 'Droplet',
       group: formData.group || 'sanitary'

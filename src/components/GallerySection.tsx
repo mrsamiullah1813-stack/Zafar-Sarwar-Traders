@@ -9,22 +9,11 @@ import {
   Tag
 } from 'lucide-react';
 import { GalleryItem } from '../types';
+import { resolveSectionImage, getSectionFallbackCandidates, handleImageError } from '../utils/imageUtils';
 
 interface GallerySectionProps {
   items: GalleryItem[];
 }
-
-const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
-  sanitary: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1200&q=80',
-  faucets: 'https://images.unsplash.com/photo-1585412727339-54e4bae3bbf9?auto=format&fit=crop&w=1200&q=80',
-  paints: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?auto=format&fit=crop&w=1200&q=80',
-  materials: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1200&q=80',
-  default: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80'
-};
-
-const getCategoryFallbackImage = (category?: string): string => {
-  return (category && CATEGORY_FALLBACK_IMAGES[category]) || CATEGORY_FALLBACK_IMAGES.default;
-};
 
 export const GallerySection: React.FC<GallerySectionProps> = ({ items }) => {
   const [filter, setFilter] = useState<'all' | 'sanitary' | 'faucets' | 'paints' | 'materials'>('all');
@@ -120,29 +109,22 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ items }) => {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredItems.map((item, idx) => (
+            {filteredItems.map((item, idx) => {
+              const resolvedGalleryImg = resolveSectionImage(item.image, 'gallery', item.category, item.title);
+              return (
               <div
                 key={item.id}
                 onClick={() => handleOpenLightbox(idx)}
                 className="group relative rounded-3xl overflow-hidden glass-card glass-card-hover border border-slate-800/80 hover:border-blue-500/40 transition-all duration-300 cursor-pointer h-72 shadow-xl hover:shadow-2xl hover:shadow-blue-950/20"
               >
                 <img
-                  src={item.image}
+                  key={`${item.id}-${resolvedGalleryImg}`}
+                  src={resolvedGalleryImg}
                   alt={item.title}
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
                   referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    if (!target.dataset.fallbackApplied) {
-                      target.dataset.fallbackApplied = 'true';
-                      if (target.src.includes('/src/assets/images/')) {
-                        target.src = target.src.replace('/src/assets/images/', '/assets/images/');
-                        return;
-                      }
-                      target.src = getCategoryFallbackImage(item.category);
-                    }
-                  }}
+                  onError={(e) => handleImageError(e, item.category, item.title, getSectionFallbackCandidates('gallery', item.category, item.title), 'gallery')}
                   className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 filter brightness-90 group-hover:brightness-100"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#030712] via-[#030712]/40 to-transparent opacity-85 group-hover:opacity-95 transition-opacity" />
@@ -182,7 +164,8 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ items }) => {
                   <Maximize2 className="w-4 h-4 text-blue-400" />
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -221,20 +204,28 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ items }) => {
           {/* Content */}
           <div className="max-w-4xl w-full max-h-[88vh] flex flex-col items-center">
             <img
-              src={filteredItems[activeLightboxIndex].image}
+              key={filteredItems[activeLightboxIndex].id || activeLightboxIndex}
+              src={resolveSectionImage(
+                filteredItems[activeLightboxIndex].image,
+                'gallery',
+                filteredItems[activeLightboxIndex].category,
+                filteredItems[activeLightboxIndex].title
+              )}
               alt={filteredItems[activeLightboxIndex].title}
               referrerPolicy="no-referrer"
-              onError={(e) => {
-                const target = e.currentTarget;
-                if (!target.dataset.fallbackApplied) {
-                  target.dataset.fallbackApplied = 'true';
-                  if (target.src.includes('/src/assets/images/')) {
-                    target.src = target.src.replace('/src/assets/images/', '/assets/images/');
-                    return;
-                  }
-                  target.src = getCategoryFallbackImage(filteredItems[activeLightboxIndex].category);
-                }
-              }}
+              onError={(e) =>
+                handleImageError(
+                  e,
+                  filteredItems[activeLightboxIndex].category,
+                  filteredItems[activeLightboxIndex].title,
+                  getSectionFallbackCandidates(
+                    'gallery',
+                    filteredItems[activeLightboxIndex].category,
+                    filteredItems[activeLightboxIndex].title
+                  ),
+                  'gallery'
+                )
+              }
               className="max-h-[62vh] w-auto object-contain rounded-2xl border border-slate-800 shadow-2xl"
             />
 

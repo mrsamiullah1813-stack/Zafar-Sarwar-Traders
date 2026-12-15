@@ -562,7 +562,7 @@ export interface AiAssistantConfig {
   isEnabled: boolean;
   aiName: string;
   welcomeMessage: string;
-  selectedModel: 'gemini-3.6-flash' | 'gemini-3.1-pro-preview' | string;
+  selectedModel: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite' | 'gemini-3.1-pro-preview' | string;
   apiKeyNotice?: string;
   theme: 'dark-cyan' | 'emerald-gold' | 'midnight-sapphire' | 'slate-glass' | string;
   suggestedQuestions: string[];
@@ -584,8 +584,12 @@ export interface AiAssistantConfig {
 
 export interface ChatMessageProduct {
   id: string;
+  slug?: string;
+  productUrl?: string;
   name: string;
   price?: string;
+  originalPrice?: string;
+  numericPrice?: number;
   image: string;
   brand?: string;
   category?: string;
@@ -613,6 +617,7 @@ export interface ComparisonData {
   title?: string;
   products: {
     id: string;
+    slug?: string;
     name: string;
     brand?: string;
     price?: string;
@@ -623,15 +628,120 @@ export interface ComparisonData {
   }[];
 }
 
+export interface AiPlanStep {
+  id: string;
+  title: string;
+  detail: string;
+  done: boolean;
+  estimatedCost?: string;
+}
+
+export interface AiPlanDraft {
+  title: string;
+  goal: string;
+  budgetPkr?: number | null;
+  summary: string;
+  steps: AiPlanStep[];
+  estimatedExpenses: Array<{ item: string; estimatedCost: string; isFreeOption?: boolean }>;
+  toolsRecommended: Array<{ name: string; pricingTier: 'free' | 'freemium' | 'paid'; note: string; url?: string }>;
+  risksAndTips: string[];
+}
+
+export interface AiPlan extends AiPlanDraft {
+  id: string;
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiTask {
+  id: string;
+  userId: string;
+  title: string;
+  notes: string;
+  status: 'todo' | 'in_progress' | 'done';
+  priority: 'low' | 'medium' | 'high';
+  dueDate?: string;
+  planId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiMemoryItem {
+  id: string;
+  userId: string;
+  key: string;
+  label: string;
+  value: string;
+  category: 'language' | 'budget' | 'preference' | 'project' | 'style';
+  updatedAt: string;
+}
+
+export interface AiChatSession {
+  id: string;
+  userId: string;
+  title: string;
+  mode: string;
+  summary: string;
+  messages: ChatMessage[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiAuthUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+  provider: 'supabase' | 'local_signed';
+}
+
+export interface AiCartActionProposal {
+  product: ChatMessageProduct;
+  quantity: number;
+  variantName?: string;
+  confirmed?: boolean;
+}
+
+export interface AiVerifiedLink {
+  title: string;
+  url: string;
+  tier?: 'free' | 'freemium' | 'paid' | string;
+  note?: string;
+}
+
+export interface AiOrderSummaryCard {
+  id: string;
+  orderNumber: string;
+  status: string;
+  paymentStatus: string;
+  totalAmount: number;
+  city?: string;
+  createdAt?: string;
+  itemsCount?: number;
+}
+
+export type AiMode = 'website' | 'delivery' | 'orders' | 'planning' | 'budget' | 'general';
+export type AiAssistantUiState = 'idle' | 'listening' | 'processing' | 'generating' | 'speaking' | 'error' | 'offline';
+
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant' | 'system';
   text: string;
   timestamp: string;
+  mode?: AiMode;
+  language?: 'en' | 'ur' | 'roman';
+  isStreaming?: boolean;
   recommendedProducts?: ChatMessageProduct[];
   recommendedCategory?: CategoryCard;
   deliveryInfoCard?: DeliveryInfoCard;
   comparisonTable?: ComparisonData;
+  cartActionProposal?: AiCartActionProposal | null;
+  planDraft?: AiPlanDraft | null;
+  verifiedLinks?: AiVerifiedLink[];
+  orderCards?: AiOrderSummaryCard[];
+  hasMoreCatalogMatches?: boolean;
+  nextPage?: number | null;
   launchPlanner?: boolean;
   needsWhatsAppEscalation?: boolean;
   suggestedSmartTool?: 'bathroom_planner' | 'cement_estimator' | 'tank_calculator' | 'tile_calculator' | string;

@@ -2,6 +2,7 @@ import React from 'react';
 import { X, MessageSquare, Sparkles, Check, ChevronRight, ShieldCheck, Tag } from 'lucide-react';
 import { ProductBrand, Product } from '../types';
 import { loadStoredConfig } from '../utils/storage';
+import { resolveSectionImage, getSectionFallbackCandidates, resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 interface BrandDetailsModalProps {
   brand: ProductBrand | null;
@@ -50,23 +51,37 @@ export const BrandDetailsModal: React.FC<BrandDetailsModalProps> = ({
 
         {/* Brand Banner Header */}
         <div className="relative h-48 sm:h-64 w-full bg-slate-950 overflow-hidden shrink-0">
-          <img
-            src={brand.bannerImage || 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=1200&q=80'}
-            alt={brand.name}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover opacity-60"
-          />
+          {(() => {
+            const bannerSrc = resolveSectionImage(brand.bannerImage, 'brand', 'Brand', brand.name, brand.logo ? [brand.logo] : []);
+            return (
+              <img
+                key={`modal-banner-${brand.id}-${bannerSrc}`}
+                src={bannerSrc}
+                alt={brand.name}
+                referrerPolicy="no-referrer"
+                onError={(e) => handleImageError(e, 'Brand', brand.name, getSectionFallbackCandidates('brand', 'Brand', brand.name), 'brand')}
+                className="w-full h-full object-cover opacity-60"
+              />
+            );
+          })()}
           <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/40 to-transparent" />
 
           {/* Logo overlay badge */}
           <div className="absolute bottom-4 left-6 sm:left-8 flex items-end gap-4">
             <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-slate-950 border-2 border-blue-500/50 p-2 shadow-2xl shrink-0 flex items-center justify-center overflow-hidden">
-              <img
-                src={brand.logo || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=200&q=80'}
-                alt={brand.name}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover rounded-xl"
-              />
+              {(() => {
+                const logoSrc = resolveSectionImage(brand.logo, 'brand', 'Brand', brand.name);
+                return (
+                  <img
+                    key={`modal-logo-${brand.id}-${logoSrc}`}
+                    src={logoSrc}
+                    alt={brand.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImageError(e, 'Brand', brand.name, getSectionFallbackCandidates('brand', 'Brand', brand.name), 'brand')}
+                    className="w-full h-full object-cover rounded-xl"
+                  />
+                );
+              })()}
             </div>
             <div className="mb-1">
               <span className="px-2.5 py-0.5 rounded-md bg-blue-950 border border-blue-500/40 text-blue-300 text-[10px] font-bold uppercase tracking-wider mb-1 inline-block">
@@ -118,12 +133,19 @@ export const BrandDetailsModal: React.FC<BrandDetailsModalProps> = ({
                     className="group glass-card p-3 rounded-2xl border border-slate-800/80 hover:border-blue-500/40 transition-all cursor-pointer flex flex-col justify-between"
                   >
                     <div className="relative h-32 w-full rounded-xl overflow-hidden bg-slate-950 mb-2">
-                      <img
-                        src={prod.image || prod.images?.[0] || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=400&q=80'}
-                        alt={prod.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
+                      {(() => {
+                        const prodImg = resolveProductImage(prod);
+                        return (
+                          <img
+                            key={`${prod.id}-${prodImg}`}
+                            src={prodImg}
+                            alt={prod.name}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImageError(e, prod.category, prod.name, getProductImageFallbacks(prod), 'product')}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          />
+                        );
+                      })()}
 
                       {/* Stock badge */}
                       {prod.stockStatus && !prod.hideStockBadge && (

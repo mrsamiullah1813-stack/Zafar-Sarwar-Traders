@@ -40,6 +40,7 @@ import { fetchOrdersFromSupabase, updateOrderStatusInSupabase, updateOrderPaymen
 import { supabase } from '../lib/supabase';
 import { AdminPaymentMethodsManager } from './AdminPaymentMethodsManager';
 import { AdminHowToOrderManager } from './AdminHowToOrderManager';
+import { normalizeProductImage, normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface AdminOrdersManagerProps {
   onShowToast: (message: string) => void;
@@ -1316,7 +1317,13 @@ export const AdminOrdersManager: React.FC<AdminOrdersManagerProps> = ({ onShowTo
                           <div key={i} className="p-3 flex items-center justify-between gap-3 text-xs">
                             <div className="flex items-center gap-3 min-w-0">
                               {imgSrc && (
-                                <img src={imgSrc} alt={item.productName} className="w-10 h-10 rounded-lg object-cover border border-slate-800 bg-slate-900 shrink-0" />
+                                <img
+                                  src={normalizeProductImage(imgSrc, 'Order Item', item.productName)}
+                                  alt={item.productName}
+                                  referrerPolicy="no-referrer"
+                                  onError={(e) => handleImageError(e, 'Order Item', item.productName)}
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-800 bg-slate-900 shrink-0"
+                                />
                               )}
                               <div className="min-w-0">
                                 {item.brand && <span className="text-[10px] font-bold text-blue-400 uppercase block">{item.brand}</span>}
@@ -2117,8 +2124,10 @@ export const AdminOrdersManager: React.FC<AdminOrdersManagerProps> = ({ onShowTo
                     className="relative cursor-pointer group rounded-xl overflow-hidden border border-slate-800 bg-slate-950 flex justify-center items-center max-h-56"
                   >
                     <img 
-                      src={formatProofUrl(editingOrder.paymentProofUrl || (editingOrder as any).payment_proof_url) || undefined} 
+                      src={normalizeRawImagePath(formatProofUrl(editingOrder.paymentProofUrl || (editingOrder as any).payment_proof_url) || '') || undefined} 
                       alt="Payment proof receipt" 
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleImageError(e, 'Payment Proof', 'Receipt Screenshot')}
                       className="max-h-56 w-auto object-contain rounded-xl transition-transform group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white text-xs font-bold">
@@ -2368,8 +2377,10 @@ export const AdminOrdersManager: React.FC<AdminOrdersManagerProps> = ({ onShowTo
                   {activeProof ? (
                     <div className="rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 flex justify-center items-center p-3">
                       <img 
-                        src={formatProofUrl(activeProof) || undefined} 
+                        src={normalizeRawImagePath(formatProofUrl(activeProof) || '') || undefined} 
                         alt="Customer Payment Receipt" 
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleImageError(e, 'Payment Proof', 'Customer Receipt')}
                         className="max-h-[50vh] w-auto object-contain rounded-xl"
                       />
                     </div>

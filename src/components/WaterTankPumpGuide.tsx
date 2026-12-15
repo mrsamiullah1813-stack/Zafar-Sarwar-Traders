@@ -24,6 +24,7 @@ import {
   calculateWaterTankAndPump, 
   buildWaterGuideWhatsAppMessage 
 } from '../utils/waterTankPumpEngine';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 interface WaterTankPumpGuideProps {
   products: Product[];
@@ -309,9 +310,13 @@ export const WaterTankPumpGuide: React.FC<WaterTankPumpGuideProps> = ({
                       className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        {prod.image && (
-                          <img src={prod.image || undefined} alt={prod.name} className="w-8 h-8 rounded-lg object-cover bg-slate-950 shrink-0" />
-                        )}
+                        <img
+                          src={resolveProductImage(prod)}
+                          alt={prod.name}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, prod.category, prod.name, getProductImageFallbacks(prod))}
+                          className="w-8 h-8 rounded-lg object-cover bg-slate-950 shrink-0"
+                        />
                         <div className="min-w-0">
                           <div className="font-bold text-white truncate text-xs">{prod.name}</div>
                           <div className="text-[10px] text-blue-400 font-mono">{prod.salePrice || prod.price || 'Call for Price'}</div>

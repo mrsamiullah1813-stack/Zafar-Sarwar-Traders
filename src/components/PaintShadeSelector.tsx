@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { PaintShade, Product } from '../types';
 import { searchPaintShades, formatPaintShadeLabel, getColorFamily } from '../utils/paintShadeUtils';
+import { normalizeRawImagePath } from '../utils/imageUtils';
 
 // Safe Error Boundary to guarantee Paint Shade selector never breaks the host page
 interface ErrorBoundaryProps {
@@ -61,6 +62,7 @@ const PaintShadeSelectorInternal: React.FC<PaintShadeSelectorProps> = ({
   const [selectedFamily, setSelectedFamily] = useState<string>('All');
   // Internal pending selection while browsing in modal before clicking [ Apply Shade ]
   const [pendingShade, setPendingShade] = useState<PaintShade | null>(selectedShade || null);
+  const [failedShadeImages, setFailedShadeImages] = useState<Record<string, boolean>>({});
 
   // Filter to only available shades
   const availableShades = useMemo(() => {
@@ -108,7 +110,9 @@ const PaintShadeSelectorInternal: React.FC<PaintShadeSelectorProps> = ({
     return null;
   }
 
-  const activeReferenceImage = activeSelected?.referenceImage || activeSelected?.image;
+  const activeReferenceImage = normalizeRawImagePath(activeSelected?.referenceImage || activeSelected?.image);
+  const activeShadeKey = activeSelected ? `${activeSelected.id || activeSelected.code}:${activeReferenceImage}` : '';
+  const showActiveRefImage = Boolean(activeReferenceImage && !failedShadeImages[activeShadeKey]);
 
   return (
     <>
@@ -148,11 +152,14 @@ const PaintShadeSelectorInternal: React.FC<PaintShadeSelectorProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               {/* Real Shade Reference Swatch Thumbnail */}
               <div className="relative w-11 h-11 rounded-lg border-2 border-slate-700 overflow-hidden bg-slate-950 shadow-md shrink-0 flex items-center justify-center">
-                {activeReferenceImage ? (
+                {showActiveRefImage ? (
                   <img
                     src={activeReferenceImage}
                     alt={activeSelected.name}
                     referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedShadeImages((prev) => ({ ...prev, [activeShadeKey]: true }))
+                    }
                     className="w-full h-full object-cover"
                   />
                 ) : (
@@ -298,7 +305,9 @@ const PaintShadeSelectorInternal: React.FC<PaintShadeSelectorProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                   {filteredShades.map((shade) => {
                     const isSelected = pendingShade?.id === shade.id;
-                    const shadeImg = shade.referenceImage || shade.image;
+                    const shadeImg = normalizeRawImagePath(shade.referenceImage || shade.image);
+                    const shadeImgKey = `${shade.id || shade.code}:${shadeImg}`;
+                    const showShadeImg = Boolean(shadeImg && !failedShadeImages[shadeImgKey]);
 
                     return (
                       <button
@@ -320,11 +329,14 @@ const PaintShadeSelectorInternal: React.FC<PaintShadeSelectorProps> = ({
 
                         {/* Real Shade Reference Swatch */}
                         <div className="relative w-full aspect-square rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner mb-2.5 flex items-center justify-center">
-                          {shadeImg ? (
+                          {showShadeImg ? (
                             <img
                               src={shadeImg}
                               alt={shade.name}
                               referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedShadeImages((prev) => ({ ...prev, [shadeImgKey]: true }))
+                              }
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                             />
                           ) : (

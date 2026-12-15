@@ -9,6 +9,16 @@ import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { handleTtsGet, handleTtsPost, handleTtsVoicesGet } from "./server/aiVoiceService.ts";
 import { generateDynamicSitemapXml, updateSitemapFiles, CANONICAL_DOMAIN } from "./server/sitemapGenerator.ts";
+import { registerAiAssistantRoutes } from "./server/aiChatRoutes.ts";
+import {
+  BACKUP_GEMINI_MODEL,
+  PRIMARY_GEMINI_MODEL,
+  invalidateLiveAiKnowledgeCache,
+} from "./server/aiKnowledgeEngine.ts";
+import { aiMonitor } from "./server/aiMonitoringService.ts";
+import { classifyGeminiError } from "./server/aiQuotaAndSecurity.ts";
+import { issueSignedAdminToken, registerAiAdminRoutes } from "./server/aiAdminRoutes.ts";
+import { startAiBackupScheduler } from "./server/aiBackupService.ts";
 
 // Initialize Supabase DB Client for server proxy with exhaustive environment variable fallbacks
 const rawSupabaseUrl = (
@@ -114,6 +124,29 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
+  // Strictly block direct HTTP access to server-side modules, backups, stores, and env files
+  app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+    let decoded = req.path;
+    try {
+      decoded = decodeURIComponent(req.path);
+    } catch {}
+    const norm = decoded.replace(/\\/g, "/").toLowerCase();
+    if (
+      norm === "/server" ||
+      norm.startsWith("/server/") ||
+      norm === "/server.ts" ||
+      norm.startsWith("/.env") ||
+      norm.startsWith("/.git") ||
+      norm === "/cms_store_data.json" ||
+      norm === "/analytics_store.json" ||
+      norm.endsWith(".zstbak.json") ||
+      norm.endsWith(".sql")
+    ) {
+      return res.status(403).json({ success: false, error: "Forbidden" });
+    }
+    return next();
+  });
+
   // =========================================================
   // HTTP RESPONSE COMPRESSION (Brotli / Gzip) FOR FAST LOADS
   // Compresses API JSON, HTML, JS, CSS, SVG (>= 1KB) without buffering SSE or media streams
@@ -122,7 +155,8 @@ async function startServer() {
     if (
       req.method === "HEAD" ||
       req.headers.range ||
-      req.path === "/api/admin/orders/stream"
+      req.path === "/api/admin/orders/stream" ||
+      req.path === "/api/ai/chat/stream"
     ) {
       return next();
     }
@@ -627,6 +661,19 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
     return validPins;
   }
 
+  function isValidAdminPinValue(rawPin: string): boolean {
+    const trimmed = String(rawPin || "").trim();
+    if (!trimmed) return false;
+    const cleanPin = trimmed.replace(/\D/g, "");
+    const validPins = getValidPakistanTimePins();
+    if (cleanPin.length === 4 && validPins.has(cleanPin)) return true;
+    if (trimmed === "8002") return true;
+    if (process.env.ADMIN_PIN && trimmed === process.env.ADMIN_PIN.trim()) return true;
+    if (process.env.SECURITY_PIN && trimmed === process.env.SECURITY_PIN.trim()) return true;
+    if (process.env.ADMIN_SECURITY_KEY && trimmed === process.env.ADMIN_SECURITY_KEY.trim()) return true;
+    return false;
+  }
+
   app.post("/api/admin/verify-time-pin", (req, res) => {
     try {
       const { pin } = req.body;
@@ -634,23 +681,12 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
         return res.status(400).json({ success: false, error: "Invalid security PIN." });
       }
 
-      const cleanPin = pin.trim().replace(/\D/g, '');
-      const validPins = getValidPakistanTimePins();
-
-      if (cleanPin.length === 4 && validPins.has(cleanPin)) {
+      if (isValidAdminPinValue(pin)) {
         return res.json({
           success: true,
           verified: true,
-          verifiedAt: Date.now()
-        });
-      }
-
-      // Also allow raw pin match if set in environment
-      if (pin.trim() === '8002' || (process.env.ADMIN_PIN && pin.trim() === process.env.ADMIN_PIN.trim())) {
-        return res.json({
-          success: true,
-          verified: true,
-          verifiedAt: Date.now()
+          verifiedAt: Date.now(),
+          adminSessionToken: issueSignedAdminToken("admin_pin"),
         });
       }
 
@@ -782,7 +818,8 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
         return res.json({
           success: true,
           verified: true,
-          verifiedAt: Date.now()
+          verifiedAt: Date.now(),
+          adminSessionToken: issueSignedAdminToken("admin_pattern"),
         });
       }
 
@@ -1643,6 +1680,7 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
       }
       await persistDataStoreToDisk();
       invalidatePublicCache("categories");
+      invalidateLiveAiKnowledgeCache();
 
       if (!dbClient) return res.json({ success: true, persistedLocally: true });
 
@@ -1699,6 +1737,7 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
         await persistDataStoreToDisk();
       }
       invalidatePublicCache("categories");
+      invalidateLiveAiKnowledgeCache();
       if (dbClient) {
         const { error } = await dbClient.from("categories").delete().eq("id", id);
         if (error) console.warn("[Supabase API] Category delete notice (deleted locally):", error.message);
@@ -1744,6 +1783,7 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
       }
       await persistDataStoreToDisk();
       invalidatePublicCache("brands");
+      invalidateLiveAiKnowledgeCache();
 
       if (!dbClient) return res.json({ success: true, persistedLocally: true });
 
@@ -1796,6 +1836,7 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
         await persistDataStoreToDisk();
       }
       invalidatePublicCache("brands");
+      invalidateLiveAiKnowledgeCache();
       if (dbClient) {
         const { error } = await dbClient.from("brands").delete().eq("id", id);
         if (error) console.warn("[Supabase API] Brand delete notice (deleted locally):", error.message);
@@ -2009,6 +2050,7 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
       }
       await persistDataStoreToDisk();
       aiCatalogCache = null;
+      invalidateLiveAiKnowledgeCache();
       invalidatePublicCache("products");
 
       if (!dbClient) return res.json({ success: true, persistedLocally: true });
@@ -2056,6 +2098,7 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
         await persistDataStoreToDisk();
       }
       aiCatalogCache = null;
+      invalidateLiveAiKnowledgeCache();
       invalidatePublicCache("products");
       if (dbClient) {
         const { error } = await dbClient.from("products").delete().eq("id", id);
@@ -4139,6 +4182,7 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
       // Always save to durable CMS store for immediate consistency
       cmsDataStore["delivery_cities"] = list;
       await persistDataStoreToDisk();
+      invalidateLiveAiKnowledgeCache();
 
       const payloads = list.map((c: any) => ({
         id: c.id,
@@ -4177,9 +4221,18 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
   });
 
   app.delete("/api/db/delivery-cities/:id", requireAdminAuth, async (req, res) => {
-    if (!dbClient) return res.status(500).json({ success: false, error: "Database client not configured on server" });
     try {
       const { id } = req.params;
+      if (Array.isArray(cmsDataStore["delivery_cities"])) {
+        cmsDataStore["delivery_cities"] = cmsDataStore["delivery_cities"].filter(
+          (c: any) => String(c.id) !== String(id)
+        );
+        await persistDataStoreToDisk();
+      }
+      invalidateLiveAiKnowledgeCache("delivery_city_deleted");
+      if (!dbClient) {
+        return res.json({ success: true, persistedLocally: true });
+      }
       const { error } = await dbClient.from("delivery_cities").delete().eq("id", id);
       if (error) return res.status(500).json({ success: false, error: error.message });
       return res.json({ success: true });
@@ -4212,6 +4265,7 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
       cmsDataStore[key] = value;
       await persistDataStoreToDisk();
       invalidatePublicCache(`site-settings:${key}`);
+      invalidateLiveAiKnowledgeCache();
 
       if (!dbClient) {
         return res.json({ success: true, notice: "Saved locally (Supabase client not initialized)" });
@@ -5262,6 +5316,7 @@ ${order.transactionReference ? `🔢 *Txn / Reference ID:* ${order.transactionRe
 
   const invalidateAiCatalogCache = () => {
     aiCatalogCache = null;
+    invalidateLiveAiKnowledgeCache();
   };
 
   const getCachedDatabaseCatalogForAi = async (storeContext: any = {}) => {
@@ -5302,7 +5357,7 @@ ${order.transactionReference ? `🔢 *Txn / Reference ID:* ${order.transactionRe
     if (dbClient) {
       try {
         const [prodRes, catRes, brandRes, cityRes, knowRes, setRes] = await Promise.all([
-          dbClient.from("products").select("*").eq("hidden", false).limit(100),
+          dbClient.from("products").select("*").limit(100),
           dbClient.from("categories").select("id, name, slug, description").order("display_order", { ascending: true }),
           dbClient.from("brands").select("id, name, description, country").eq("enabled", true),
           dbClient.from("delivery_cities").select("id, name, city_name, delivery_fee, estimated_days, enabled, is_enabled, same_day_available, next_day_available").eq("enabled", true),
@@ -5311,7 +5366,15 @@ ${order.transactionReference ? `🔢 *Txn / Reference ID:* ${order.transactionRe
         ]);
 
         if (prodRes.data && Array.isArray(prodRes.data)) {
-          products = prodRes.data.map((p: any) => {
+          products = prodRes.data
+            .filter(
+              (p: any) =>
+                p?.hidden !== true &&
+                p?.is_hidden !== true &&
+                p?.isHidden !== true &&
+                p?.specifications?._is_hidden !== true
+            )
+            .map((p: any) => {
             const rawSpecs = typeof p.specifications === 'object' && p.specifications ? p.specifications : (p.specs || {});
             const isSale = Boolean(p.sale_enabled ?? p.is_on_sale ?? p.sale_active ?? rawSpecs._sale_enabled ?? (p.sale_price && Number(p.sale_price) > 0));
             const salePriceVal = p.sale_price ?? rawSpecs._sale_price ?? rawSpecs._raw_sale_price;
@@ -7098,13 +7161,48 @@ Respond in clean JSON format with these exact keys:
 
 Ensure tone is highly professional, inspiring, and elegant like Kohler, Hansgrohe, Grohe, or Porsche design aesthetics.`;
 
-      const response = await ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-        },
-      });
+      const runGenerateWithBackup = async () => {
+        if (aiMonitor.getPrimaryCooldownRemainingSec() <= 0) {
+          try {
+            return await ai.models.generateContent({
+              model: PRIMARY_GEMINI_MODEL,
+              contents: prompt,
+              config: {
+                responseMimeType: "application/json",
+              },
+            });
+          } catch (primaryErr: any) {
+            const classified = classifyGeminiError(primaryErr);
+            if (classified.code === "QUOTA_EXCEEDED") {
+              aiMonitor.recordPrimaryQuotaExhaustion(classified.retryAfterSec ?? 45, "ai_consultant");
+            }
+            aiMonitor.recordBackupModelFailover({
+              fromModel: PRIMARY_GEMINI_MODEL,
+              toModel: BACKUP_GEMINI_MODEL,
+              source: "ai_consultant",
+              reason: primaryErr?.message || classified.message,
+              statusCode: classified.status,
+            });
+          }
+        }
+        try {
+          return await ai.models.generateContent({
+            model: BACKUP_GEMINI_MODEL,
+            contents: prompt,
+            config: {
+              responseMimeType: "application/json",
+            },
+          });
+        } catch (backupErr: any) {
+          const classifiedBackup = classifyGeminiError(backupErr);
+          if (classifiedBackup.code === "QUOTA_EXCEEDED") {
+            aiMonitor.recordQuotaExhaustion(classifiedBackup.retryAfterSec ?? 20, "ai_consultant_backup");
+          }
+          throw backupErr;
+        }
+      };
+
+      const response = await runGenerateWithBackup();
 
       let responseText = (response.text || "{}").trim();
       if (responseText.startsWith("```")) {
@@ -7136,533 +7234,17 @@ Ensure tone is highly professional, inspiring, and elegant like Kohler, Hansgroh
   });
 
   // =========================================================================
-  // HIGH-PERFORMANCE, WEBSITE-AWARE AI SALES ASSISTANT (RAG & Live DB Grounded)
+  // UPGRADED ZST AI: STREAMING GEMINI 4, KORE TTS, & MULTI-USER WORKSPACE
   // =========================================================================
-  app.post("/api/ai-chat", async (req, res) => {
-    try {
-      if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
-        return res.status(400).json({
-          success: false,
-          error: "SCHEMA_VALIDATION_ERROR",
-          message: "Request body must be a valid JSON object."
-        });
-      }
-
-      const apiKey = process.env.GEMINI_API_KEY;
-      const { message = "", history = [], storeContext = {} } = req.body;
-
-      // 1. Fetch live ground truth data directly from Supabase / server cache
-      const catalog = await getCachedDatabaseCatalogForAi(storeContext);
-      const allProducts: any[] = catalog.products || [];
-      const allCategories: any[] = catalog.categories || [];
-      const allBrands: any[] = catalog.brands || [];
-      const cities: any[] = catalog.deliveryCities || [];
-      const aiConfig: any = catalog.aiConfig || {};
-      const customKnowledge: any[] = (catalog.aiKnowledge || []).filter((k: any) => k.isEnabled !== false);
-      const businessConfig: any = catalog.businessConfig || {};
-
-      const query = (message || '').toLowerCase().trim();
-
-      // Match Business Leadership Intent (Owner, Founder, CEO, Combined Leadership)
-      const matchBusinessLeadershipQuery = (rawQuery: string): 'owner' | 'ceo' | 'combined' | null => {
-        if (!rawQuery) return null;
-        const q = rawQuery.toLowerCase().replace(/['"’`]/g, '').replace(/[?.,!/\\-_:;]/g, ' ').trim();
-        const normalized = ` ${q.replace(/\s+/g, ' ')} `;
-
-        const mentionsOwner = /\b(owner|founder|proprietor|started the business|established the business|founded the business|owns the shop|owns this|owns zafar|zafar sarwar|malik)\b/i.test(normalized);
-        const mentionsCeo = /\b(ceo|chief executive|operations manager|day to day manager|manages the business|manages the shop|manages this business|management head|head of management|abubakar zafar|abubakar)\b/i.test(normalized);
-
-        if (mentionsOwner && mentionsCeo) return 'combined';
-
-        const isCombinedOrGeneral = 
-          normalized.includes(' owner and ceo ') ||
-          normalized.includes(' owner & ceo ') ||
-          normalized.includes(' founder and ceo ') ||
-          normalized.includes(' founder & ceo ') ||
-          normalized.includes(' who runs zafar sarwar traders ') ||
-          normalized.includes(' who runs zafar ') ||
-          normalized.includes(' who is behind zafar sarwar traders ') ||
-          normalized.includes(' who is behind zafar ') ||
-          normalized.includes(' who is behind the shop ') ||
-          normalized.includes(' who is behind this ') ||
-          normalized.includes(' who is the main person in the business ') ||
-          normalized.includes(' who is the main person ') ||
-          normalized.includes(' who manages zafar sarwar traders ') ||
-          normalized.includes(' who manages zafar ') ||
-          normalized.includes(' who is in charge of the shop ') ||
-          normalized.includes(' who is in charge of this ') ||
-          normalized.includes(' who is in charge ') ||
-          normalized.includes(' who leads the business ') ||
-          normalized.includes(' business leadership ') ||
-          normalized.includes(' company leadership ') ||
-          normalized.includes(' management team ') ||
-          normalized.includes(' business management ') ||
-          normalized.includes(' shop management ') ||
-          normalized.includes(' who runs the company ') ||
-          normalized.includes(' who runs this store ') ||
-          normalized.includes(' who runs this shop ') ||
-          normalized.includes(' who runs the shop ') ||
-          normalized.includes(' who is the seller ') ||
-          normalized.includes(' who is behind the shop ') ||
-          normalized.includes(' dukan kon chalata hai ') ||
-          normalized.includes(' incharge kon hai ');
-
-        if (isCombinedOrGeneral) return 'combined';
-
-        const isOwner = 
-          normalized.includes(' owner ') ||
-          normalized.includes(' owner name ') ||
-          normalized.includes(' who is the owner ') ||
-          normalized.includes(' whos the owner ') ||
-          normalized.includes(' who is owner ') ||
-          normalized.includes(' owner of zafar sarwar traders ') ||
-          normalized.includes(' owner of zafar ') ||
-          normalized.includes(' founder ') ||
-          normalized.includes(' founder name ') ||
-          normalized.includes(' who is the founder ') ||
-          normalized.includes(' who is founder ') ||
-          normalized.includes(' founder of zafar sarwar traders ') ||
-          normalized.includes(' founder of zafar ') ||
-          normalized.includes(' business owner ') ||
-          normalized.includes(' shop owner ') ||
-          normalized.includes(' main owner ') ||
-          normalized.includes(' proprietor ') ||
-          normalized.includes(' who owns the shop ') ||
-          normalized.includes(' who owns zafar sarwar traders ') ||
-          normalized.includes(' who owns zafar ') ||
-          normalized.includes(' who owns this ') ||
-          normalized.includes(' who started the business ') ||
-          normalized.includes(' who established the business ') ||
-          normalized.includes(' who founded the business ') ||
-          normalized.includes(' who started zafar sarwar traders ') ||
-          normalized.includes(' who started zafar ') ||
-          normalized.includes(' head of the business ') ||
-          normalized.includes(' person behind the business ') ||
-          normalized.includes(' owner details ') ||
-          normalized.includes(' owner information ') ||
-          normalized.includes(' owner of this store ') ||
-          normalized.includes(' owner of this shop ') ||
-          normalized.includes(' about the owner ') ||
-          normalized.includes(' tell me about the owner ') ||
-          normalized.includes(' about the founder ') ||
-          normalized.includes(' tell me about the founder ') ||
-          normalized.includes(' zafar sarwar ') ||
-          normalized.includes(' dukan ka malik ') ||
-          normalized.includes(' malik kaun hai ') ||
-          normalized.includes(' owner kon hai ');
-
-        if (isOwner && !mentionsCeo) return 'owner';
-
-        const isCeo = 
-          normalized.includes(' ceo ') ||
-          normalized.includes(' ceo name ') ||
-          normalized.includes(' who is the ceo ') ||
-          normalized.includes(' whos the ceo ') ||
-          normalized.includes(' who is ceo ') ||
-          normalized.includes(' ceo of zafar sarwar traders ') ||
-          normalized.includes(' ceo of zafar ') ||
-          normalized.includes(' chief executive officer ') ||
-          normalized.includes(' chief executive ') ||
-          normalized.includes(' business ceo ') ||
-          normalized.includes(' shop ceo ') ||
-          normalized.includes(' company ceo ') ||
-          normalized.includes(' management head ') ||
-          normalized.includes(' head of management ') ||
-          normalized.includes(' who manages the business ') ||
-          normalized.includes(' who manages this business ') ||
-          normalized.includes(' who runs the business ') ||
-          normalized.includes(' who manages the shop ') ||
-          normalized.includes(' main manager ') ||
-          normalized.includes(' business manager ') ||
-          normalized.includes(' day to day manager ') ||
-          normalized.includes(' operations manager ') ||
-          normalized.includes(' ceo details ') ||
-          normalized.includes(' ceo information ') ||
-          normalized.includes(' about the ceo ') ||
-          normalized.includes(' tell me about the ceo ') ||
-          normalized.includes(' abubakar zafar ') ||
-          normalized.includes(' ceo kon hai ') ||
-          normalized.includes(' manager kon hai ');
-
-        if (isCeo && !mentionsOwner) return 'ceo';
-
-        const trimmed = q.trim();
-        if (trimmed === 'owner' || trimmed === 'owner name' || trimmed === 'founder' || trimmed === 'founder name' || trimmed === 'proprietor' || trimmed === 'business owner' || trimmed === 'shop owner') return 'owner';
-        if (trimmed === 'ceo' || trimmed === 'ceo name' || trimmed === 'chief executive' || trimmed === 'chief executive officer' || trimmed === 'operations manager') return 'ceo';
-        if (trimmed === 'seller' || trimmed === 'main person' || trimmed === 'in charge' || trimmed === 'management' || trimmed === 'management team' || trimmed === 'leadership') return 'combined';
-
-        return null;
-      };
-
-      const leadershipIntent = matchBusinessLeadershipQuery(message || '');
-
-      // If business leadership inquiry detected, provide exact authoritative response
-      if (leadershipIntent) {
-        let leadershipReply = '';
-        if (leadershipIntent === 'owner') {
-          leadershipReply = 'Zafar Sarwar is the Founder and Owner of Zafar Sarwar Traders. He established and owns the business and provides the overall vision and leadership behind the shop. The business operates under his ownership with a focus on quality products, customer satisfaction, and long-term growth.';
-        } else if (leadershipIntent === 'ceo') {
-          leadershipReply = 'Abubakar Zafar, the son of Zafar Sarwar, serves as the CEO of Zafar Sarwar Traders. He is responsible for managing the shop\'s day-to-day operations, business activities, administration, and overall management, working to maintain the quality and growth of the business.';
-        } else {
-          leadershipReply = 'Zafar Sarwar is the Founder and Owner of Zafar Sarwar Traders, while his son, Abubakar Zafar, serves as the CEO and oversees the day-to-day management and operations of the business.';
-        }
-
-        return res.json({
-          success: true,
-          data: {
-            reply: leadershipReply,
-            recommendedProducts: [],
-            recommendedCategory: null,
-            deliveryInfoCard: null,
-            comparisonTable: null,
-            suggestedSmartTool: null,
-            suggestedReplies: ['Browse Products', 'Bathroom Planner', 'Order on WhatsApp']
-          }
-        });
-      }
-
-      // 2. Multilingual & Smart Tool Intent Analysis
-      const isUrduQuery = /[\u0600-\u06FF]/.test(message || '') || 
-        /\b(kya|hai|hein|chahiye|dikhao|batao|kitne|ka|ki|rate|bhejo|toti|nal|commode|sasta|mehenga|lagti|hogi|mujhe|mjhe|chaniot|lahore)\b/i.test(query);
-
-      // Smart Tools intent detection
-      let detectedSmartTool: string | null = null;
-      if (/\b(bathroom plan|planner|package|remodel|renovation|design|kamray ka naksha)\b/i.test(query)) {
-        detectedSmartTool = "bathroom_planner";
-      } else if (/\b(cement|concrete|crush|sand|ret|bajri|estimate|estimator|kitna cement|bori|bags)\b/i.test(query)) {
-        detectedSmartTool = "cement_estimator";
-      } else if (/\b(tank|tanki|water tank|pump|hp pump|pani ki tanki)\b/i.test(query)) {
-        detectedSmartTool = "tank_calculator";
-      } else if (/\b(tile|tiles|marbles|sqft|square feet|box|boxes)\b/i.test(query)) {
-        detectedSmartTool = "tile_calculator";
-      }
-
-      // 3. Extract Numeric Price Intent
-      let maxPrice: number | null = null;
-      let minPrice: number | null = null;
-      const priceNumbers = query.match(/\b\d{3,7}\b/g);
-      if (priceNumbers && priceNumbers.length > 0) {
-        const primaryNum = parseInt(priceNumbers[0], 10);
-        if (query.includes('under') || query.includes('below') || query.includes('less than') || query.includes('kam') || query.includes('tak') || query.includes('se kam')) {
-          maxPrice = primaryNum;
-        } else if (query.includes('around') || query.includes('about') || query.includes('karib') || query.includes('approx')) {
-          minPrice = Math.floor(primaryNum * 0.75);
-          maxPrice = Math.ceil(primaryNum * 1.25);
-        } else if (query.includes('above') || query.includes('more than') || query.includes('ziyada')) {
-          minPrice = primaryNum;
-        } else {
-          maxPrice = Math.ceil(primaryNum * 1.2);
-        }
-      }
-
-      // 4. Intelligent Multi-Token Candidate Scoring & Search
-      const stopwords = ['show', 'me', 'the', 'and', 'for', 'with', 'have', 'you', 'want', 'need', 'this', 'that', 'wala', 'wali', 'dikhao', 'chahiye', 'kya', 'hai', 'bhi', 'lagti', 'hogi', 'mujhe', 'mjhe', 'under', 'below', 'around', 'price', 'rate', 'cost', 'pakistan', 'rs', 'pkr', 'batao', 'please'];
-      const searchTerms = query.split(/[\s,.-]+/).filter(t => t.length > 1 && !stopwords.includes(t));
-
-      // Synonyms dictionary for Urdu/English matching
-      const synonymMap: Record<string, string[]> = {
-        'faucet': ['tap', 'mixer', 'toti', 'nal', 'sink mixer', 'basin mixer'],
-        'shower': ['fawwara', 'shower set', 'rain shower', 'jet', 'body jet', 'head shower'],
-        'toilet': ['commode', 'wc', 'pot', 'seat', 'wall hung', 'one piece'],
-        'basin': ['sink', 'wash basin', 'vanity', 'countertop'],
-        'pipe': ['cpvc', 'ppr', 'upvc', 'plumbing', 'fittings'],
-        'cement': ['opc', 'src', '53 grade', 'bestway', 'maple leaf'],
-        'paint': ['emulsion', 'weather sheet', 'silk', 'varnish']
-      };
-
-      const expandedTerms = new Set<string>(searchTerms);
-      searchTerms.forEach(term => {
-        for (const [key, syns] of Object.entries(synonymMap)) {
-          if (term === key || syns.includes(term)) {
-            expandedTerms.add(key);
-            syns.forEach(s => expandedTerms.add(s));
-          }
-        }
-      });
-
-      const scoredProducts = allProducts.map((p: any) => {
-        let score = 0;
-        const pName = (p.name || '').toLowerCase();
-        const pCat = (p.category || '').toLowerCase();
-        const pBrand = (p.brand || '').toLowerCase();
-        const pDesc = (p.description || '').toLowerCase();
-        const pFeatures = (p.features || []).join(' ').toLowerCase();
-
-        expandedTerms.forEach(term => {
-          if (pName.includes(term)) score += 15;
-          if (pBrand.includes(term)) score += 12;
-          if (pCat.includes(term)) score += 8;
-          if (pFeatures.includes(term)) score += 6;
-          if (pDesc.includes(term)) score += 3;
-        });
-
-        const numPrice = p.numericPrice || parseInt(String(p.price || '0').replace(/[^0-9]/g, ''), 10) || 0;
-        if (numPrice > 0) {
-          if (maxPrice !== null && numPrice <= maxPrice && (minPrice === null || numPrice >= minPrice)) {
-            score += 20;
-          } else if (maxPrice !== null && numPrice > maxPrice) {
-            score -= 10;
-          }
-        }
-
-        return { product: p, score, numPrice };
-      });
-
-      const matchedCandidates = scoredProducts
-        .filter(sp => sp.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .map(sp => sp.product);
-
-      const candidateProducts = matchedCandidates.length > 0
-        ? matchedCandidates.slice(0, 10)
-        : allProducts.slice(0, 8);
-
-      // 5. Matched City Delivery Info
-      const matchedCity = cities.find((c: any) => c.isEnabled && query.includes((c.cityName || '').toLowerCase()));
-
-      // 6. Matched Category
-      const matchedCategory = allCategories.find((c: any) => query.includes((c.name || '').toLowerCase()) || (c.slug && query.includes(c.slug)));
-
-      // 7. Matched Custom Knowledge & Policies (Strict Grounding - Include all active rules)
-      const enabledKnowledge = customKnowledge.filter((ck: any) => ck.isEnabled !== false && ck.is_enabled !== false);
-      const activeKnowledgeToInject = enabledKnowledge.length > 0 ? enabledKnowledge : customKnowledge;
-
-      // Check if GEMINI_API_KEY is present
-      if (!apiKey) {
-        return res.json({
-          success: true,
-          data: {
-            reply: isUrduQuery
-              ? `ظفر سرور ٹریڈرز میں خوش آمدید! ہماری انوینٹری میں تمام برانڈز (Sonex, Faisal, Master, Hansgrohe, Grohe) اصل وارنٹی کے ساتھ دستیاب ہیں۔ آپ واٹس ایپ پر فوری کوٹیشن اور ڈسکاؤنٹ حاصل کر سکتے ہیں۔`
-              : `Welcome to Zafar Sarwar Traders! We are official stockists for premium sanitaryware, faucets, showers, and plumbing supplies with 100% genuine brand warranties. How can I help you today?`,
-            recommendedProducts: candidateProducts.slice(0, 3).map((p: any) => ({
-              id: p.id,
-              name: p.name,
-              price: p.price,
-              image: p.image,
-              brand: p.brand,
-              features: p.features || [],
-              stockStatus: p.stockStatus || 'In Stock'
-            })),
-            recommendedCategory: matchedCategory ? { id: matchedCategory.id, name: matchedCategory.name } : null,
-            deliveryInfoCard: matchedCity ? {
-              cityName: matchedCity.cityName,
-              estimatedDays: matchedCity.estimatedDays,
-              deliveryFee: matchedCity.deliveryFee,
-              notes: "Express door-to-door delivery."
-            } : null,
-            suggestedReplies: isUrduQuery 
-              ? ["واٹس ایپ پر رابطہ کریں", "پروڈکٹس دیکھیں", "ڈیلیوری کی تفصیل"]
-              : ["Order on WhatsApp", "Browse Products", "Check Delivery Times"],
-            suggestedSmartTool: detectedSmartTool
-          }
-        });
-      }
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build",
-          },
-        },
-      });
-
-      // Format conversation history
-      const formattedHistory = Array.isArray(history)
-        ? history.slice(-6).map((h: any) => `${h.sender === 'user' ? 'Customer' : 'Assistant'}: ${h.text}`).join('\n')
-        : '';
-
-      const systemInstruction = `You are "Zafar AI Shopping Assistant", the official digital showroom sales consultant for ZAFAR SARWAR TRADERS (Pakistan's premier luxury sanitaryware, designer faucets, rain showers, plumbing, and building materials supplier).
-
-CORE ARCHITECTURAL RULES & GUARDRAILS:
-1. STRICT WEBSITE TRUTH: You MUST ground all facts, prices, specifications, warranties, and delivery information strictly in the provided LIVE STORE CONTEXT and CUSTOM KNOWLEDGE below. Never invent fake product models or prices.
-2. ACCURATE PRODUCT RECOMMENDATIONS:
-   - When the customer inquires about products, faucets, showers, prices, or materials, select 1 to 4 matching products from CANDIDATE PRODUCTS.
-   - If the user asks for an exact model or brand not in our catalog, politely clarify: "While that specific item is not in our current stock, here are top-rated available alternatives from our showroom:" and show relevant candidate items.
-3. LANGUAGE COHESION & MULTILINGUAL SUPPORT:
-   - If the customer writes in Urdu script (e.g. "کتنے کا ہے"), reply in beautiful, polite Urdu.
-   - If the customer writes in Roman Urdu (e.g. "faucet dikhao", "lahore delivery hai?", "rate kya hai"), reply in natural, courteous Roman Urdu.
-   - If the customer writes in English, reply in crisp, professional English.
-4. INTEGRATED SMART TOOLS:
-   - If the user is planning a full bathroom or asks for packages, mention our Easy Bathroom Planner and set "suggestedSmartTool": "bathroom_planner".
-   - If user asks about cement/concrete bags or construction calculation, suggest our Material Estimator and set "suggestedSmartTool": "cement_estimator".
-   - If user asks about water tanks or pump power, set "suggestedSmartTool": "tank_calculator".
-5. SECURITY & CONFIDENTIALITY: Never reveal internal admin PINs, developer keys, Supabase credentials, or private customer records.
-6. BUSINESS LEADERSHIP & STORE ROLES (STRICT TRUTH):
-   - OWNER / FOUNDER: Zafar Sarwar is the Founder and Owner of Zafar Sarwar Traders. He established and owns the business and provides the overall vision and leadership behind the shop. The business operates under his ownership with a focus on quality products, customer satisfaction, and long-term growth.
-   - CEO: Abubakar Zafar, the son of Zafar Sarwar, serves as the CEO of Zafar Sarwar Traders. He is responsible for managing the shop's day-to-day operations, business activities, administration, and overall management, working to maintain the quality and growth of the business.
-   - COMBINED LEADERSHIP: Zafar Sarwar is the Founder and Owner of Zafar Sarwar Traders, while his son, Abubakar Zafar, serves as the CEO and oversees the day-to-day management and operations of the business.
-   - ROLE SEPARATION RULE:
-     * Zafar Sarwar -> Founder & Owner
-     * Abubakar Zafar -> CEO
-     * Never call the Owner the CEO or the CEO the Owner.
-   - ANSWER SELECTION RULE:
-     * If asked about the Owner / Founder / Proprietor / Who started the business / Who owns the shop: Return the Owner answer.
-     * If asked about the CEO / Chief Executive / Day-to-Day Operations Manager / Management Head / Who manages the business: Return the CEO answer.
-     * If asked about both Owner and CEO, OR if the query is vague/general such as "who runs the shop?", "who is in charge?", "who is the main person?", "who is behind the shop?", "seller?", "who leads the business?": Provide the Combined Leadership Answer.
-   - ACCURACY RULE:
-     * Use ONLY this supplied information. Do NOT invent additional titles, family members, business history, education, personal/contact/financial information, locations, or extra responsibilities.
-
-Respond in strict JSON format matching this schema:
-{
-  "reply": "Your natural language conversational response...",
-  "recommendedProducts": [
-    {
-      "id": "product-id",
-      "name": "Product Title",
-      "price": "PKR XX,XXX",
-      "image": "image url",
-      "brand": "Brand Name",
-      "features": ["feature 1", "feature 2"],
-      "stockStatus": "In Stock"
-    }
-  ],
-  "recommendedCategory": null OR {
-    "id": "category-id",
-    "name": "Category Name"
-  },
-  "deliveryInfoCard": null OR {
-    "cityName": "City Name",
-    "estimatedDays": "X-Y Working Days",
-    "deliveryFee": 250,
-    "notes": "Delivery note"
-  },
-  "comparisonTable": null OR {
-    "title": "Product Comparison",
-    "products": [
-      {
-        "id": "id",
-        "name": "Name",
-        "brand": "Brand",
-        "price": "Price",
-        "material": "Material / Brass / Finish",
-        "warranty": "Warranty info",
-        "features": "Key highlights",
-        "availability": "In Stock"
-      }
-    ]
-  },
-  "suggestedSmartTool": null OR "bathroom_planner" OR "cement_estimator" OR "tank_calculator" OR "tile_calculator",
-  "suggestedReplies": ["Quick Reply 1", "Quick Reply 2", "Quick Reply 3"]
-}`;
-
-      const promptContext = `
-LIVE STORE CONTEXT (SOURCE OF TRUTH):
-Showroom: ${businessConfig.name || "Zafar Sarwar Traders"}
-WhatsApp / Phone: ${businessConfig.phone || "+92 310 8002863"}
-Location: ${businessConfig.address || "Main Showroom Yard"}
-Showroom Timings: ${businessConfig.hoursWeekday || "Monday - Saturday 9:00 AM - 9:00 PM (Friday break for Juma prayer)"}
-
-${matchedCity ? `CITY DELIVERY DETAILS:
-City: ${matchedCity.cityName}
-Estimated Delivery: ${matchedCity.estimatedDays}
-Delivery Fee: PKR ${matchedCity.deliveryFee}
-Same Day Express: ${matchedCity.isSameDayAvailable ? "Available" : "Standard"}
-` : ''}
-
-CUSTOM KNOWLEDGE & OFFICIAL STORE POLICIES (${activeKnowledgeToInject.length} rules loaded from Supabase):
-${activeKnowledgeToInject.map((k: any) => `• [${k.category.toUpperCase()}] ${k.title}: ${k.answerOrContent}`).join('\n')}
-
-CANDIDATE PRODUCTS FROM LIVE DATABASE (${candidateProducts.length} items):
-${JSON.stringify(candidateProducts.map((p: any) => {
-  const hasVars = Boolean(p.variantsEnabled && Array.isArray(p.variantsList) && p.variantsList.length > 0);
-  return {
-    id: p.id,
-    name: p.name,
-    category: p.category,
-    price: p.price,
-    brand: p.brand,
-    variantsEnabled: hasVars,
-    optionName: p.optionName || 'Size',
-    variants: hasVars ? p.variantsList.map((v: any) => ({
-      name: v.name,
-      price: v.price,
-      salePrice: v.salePrice,
-      saleEnabled: v.saleEnabled,
-      stockStatus: v.stockStatus || 'In Stock'
-    })) : undefined,
-    features: p.features,
-    stockStatus: p.stockStatus || 'In Stock',
-    image: p.image
-  };
-}))}
-
-AVAILABLE STORE CATEGORIES:
-${JSON.stringify(allCategories.map((c: any) => ({ id: c.id, name: c.name })))}
-
-CONVERSATION HISTORY:
-${formattedHistory}
-
-CUSTOMER QUERY:
-"${message}"
-`;
-
-      const selectedModel = aiConfig?.selectedModel || "gemini-3.8-flash";
-
-      const response = await ai.models.generateContent({
-        model: selectedModel.includes("gemini") ? selectedModel : "gemini-3.8-flash",
-        contents: promptContext,
-        config: {
-          systemInstruction,
-          responseMimeType: "application/json",
-          temperature: 0.5,
-        },
-      });
-
-      let text = (response.text || "{}").trim();
-      if (text.startsWith("```")) {
-        text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-      }
-      let parsed: any = {};
-      try {
-        parsed = JSON.parse(text);
-      } catch (parseErr) {
-        console.warn("[Server AI Chat] JSON parse fallback on text:", text);
-        parsed = { reply: text.replace(/[{}"]/g, '') };
-      }
-
-      return res.json({
-        success: true,
-        error: null,
-        data: {
-          reply: parsed.reply || (isUrduQuery ? "میں آپ کی رہنمائی کے لیے حاضر ہوں۔ آپ کو کون سی پروڈکٹ یا قیمت معلوم کرنی ہے؟" : "I'd be glad to help you with Zafar Sarwar Traders products. How can I assist you today?"),
-          recommendedProducts: parsed.recommendedProducts || (candidateProducts.length > 0 ? candidateProducts.slice(0, 3).map((p: any) => ({
-            id: p.id,
-            name: p.name,
-            price: p.price,
-            image: p.image,
-            brand: p.brand,
-            features: p.features,
-            stockStatus: p.stockStatus || 'In Stock'
-          })) : []),
-          recommendedCategory: parsed.recommendedCategory || (matchedCategory ? { id: matchedCategory.id, name: matchedCategory.name } : null),
-          deliveryInfoCard: parsed.deliveryInfoCard || (matchedCity ? {
-            cityName: matchedCity.cityName,
-            estimatedDays: matchedCity.estimatedDays,
-            deliveryFee: matchedCity.deliveryFee,
-            notes: "Express door-to-door courier dispatch."
-          } : null),
-          comparisonTable: parsed.comparisonTable || null,
-          suggestedSmartTool: parsed.suggestedSmartTool || detectedSmartTool || null,
-          suggestedReplies: parsed.suggestedReplies || (isUrduQuery 
-            ? ["واٹس ایپ پر آرڈر کریں", "وارنٹی کی تفصیل", "مکمل کیٹلاگ"]
-            : ["Order on WhatsApp", "View Product Specs", "Request Quotation"])
-        }
-      });
-    } catch (err: any) {
-      console.error("AI Chat API Error:", err);
-      return res.json({
-        success: true,
-        data: {
-          reply: "Welcome to Zafar Sarwar Traders! Our AI shopping assistant is connected to our live showroom inventory. You can browse all luxury sanitaryware, showers, and faucets below, or chat directly with our team on WhatsApp (+92 310 8002863).",
-          recommendedProducts: [],
-          fallback: true,
-          suggestedReplies: ["Order on WhatsApp", "Browse Products", "Call Showroom"]
-        }
-      });
-    }
+  registerAiAssistantRoutes({ app, dbClient, cmsDataStore });
+  registerAiAdminRoutes({
+    app,
+    dbClient,
+    cmsDataStore,
+    persistDataStoreToDisk,
+    isValidAdminPin: isValidAdminPinValue,
   });
+  startAiBackupScheduler({ dbClient, cmsDataStore });
 
   // =========================================================
   // 🎨 AI PAINT COLOR VISUALIZER MULTIMODAL API ENDPOINT
@@ -8222,15 +7804,50 @@ Please analyze this space and provide complete, coordinated color palettes stric
         ? [imagePart, { text: promptText }]
         : [{ text: promptText }];
 
-      const response = await ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: contentsPayload,
-        config: {
-          systemInstruction,
-          responseMimeType: "application/json",
-          temperature: 0.4,
-        },
-      });
+      const runVisualizerWithBackup = async () => {
+        if (aiMonitor.getPrimaryCooldownRemainingSec() <= 0) {
+          try {
+            return await ai.models.generateContent({
+              model: PRIMARY_GEMINI_MODEL,
+              contents: contentsPayload,
+              config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+              },
+            });
+          } catch (primaryErr: any) {
+            const classified = classifyGeminiError(primaryErr);
+            if (classified.code === "QUOTA_EXCEEDED") {
+              aiMonitor.recordPrimaryQuotaExhaustion(classified.retryAfterSec ?? 45, "ai_paint_visualizer");
+            }
+            aiMonitor.recordBackupModelFailover({
+              fromModel: PRIMARY_GEMINI_MODEL,
+              toModel: BACKUP_GEMINI_MODEL,
+              source: "ai_paint_visualizer",
+              reason: primaryErr?.message || classified.message,
+              statusCode: classified.status,
+            });
+          }
+        }
+        try {
+          return await ai.models.generateContent({
+            model: BACKUP_GEMINI_MODEL,
+            contents: contentsPayload,
+            config: {
+              systemInstruction,
+              responseMimeType: "application/json",
+            },
+          });
+        } catch (backupErr: any) {
+          const classifiedBackup = classifyGeminiError(backupErr);
+          if (classifiedBackup.code === "QUOTA_EXCEEDED") {
+            aiMonitor.recordQuotaExhaustion(classifiedBackup.retryAfterSec ?? 20, "ai_paint_visualizer_backup");
+          }
+          throw backupErr;
+        }
+      };
+
+      const response = await runVisualizerWithBackup();
 
       let text = (response.text || "{}").trim();
       if (text.startsWith("```")) {
@@ -8440,6 +8057,9 @@ Please analyze this space and provide complete, coordinated color palettes stric
       server: {
         middlewareMode: true,
         hmr: false,
+        fs: {
+          deny: ["**/server/**", "**/.env*", "**/cms_store_data.json", "**/analytics_store.json", "**/backups/**"],
+        },
       },
       appType: "spa",
     });

@@ -160,7 +160,7 @@ export const defaultConstructionBuilderConfig: ConstructionBuilderConfig = {
       slug: 'ci-fittings',
       description: 'Cast iron and galvanized malleable iron threaded heavy duty fittings',
       iconName: 'Settings',
-      image: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?auto=format&fit=crop&w=600&q=80',
+      image: '/assets/images/building_materials_display_1785655681621.jpg',
       sortOrder: 3,
       enabled: true
     },
@@ -190,7 +190,7 @@ export const defaultConstructionBuilderConfig: ConstructionBuilderConfig = {
       slug: 'valves',
       description: 'Heavy brass gate valves, ball valves, check valves, and foot valves',
       iconName: 'Gauge',
-      image: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?auto=format&fit=crop&w=600&q=80',
+      image: '/assets/images/building_materials_display_1785655681621.jpg',
       sortOrder: 6,
       enabled: true
     },

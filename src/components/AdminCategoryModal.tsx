@@ -18,6 +18,7 @@ import {
 import { ProductCategory } from '../types';
 import { CategoryImageUploader } from './CategoryImageUploader';
 import { formatSupabaseError } from '../services/supabaseService';
+import { normalizeRawImagePath } from '../utils/imageUtils';
 
 interface AdminCategoryModalProps {
   category: ProductCategory | null; // null for new category
@@ -36,7 +37,7 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
     slug: category?.slug || '',
     description: category?.description || '',
     fullDescription: category?.fullDescription || '',
-    image: category?.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
+    image: category?.image || '',
     bannerImage: category?.bannerImage || '',
     itemCount: category?.itemCount || 0,
     badge: category?.badge || '',
@@ -94,7 +95,7 @@ export const AdminCategoryModal: React.FC<AdminCategoryModalProps> = ({
         name: formData.name.trim(),
         slug: finalSlug,
         description: formData.description.trim() || 'Collection of premium products.',
-        image: formData.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
+        image: normalizeRawImagePath(formData.image),
         seoTitle: formData.seoTitle || `${formData.name} - Official Catalog`,
         seoDescription: formData.seoDescription || formData.description
       });

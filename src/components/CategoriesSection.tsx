@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   Sparkles, 
   MessageSquare, 
@@ -13,7 +12,7 @@ import {
   ArrowUpRight
 } from 'lucide-react';
 import { ProductCategory, BusinessConfig } from '../types';
-import { normalizeProductImage, handleImageError } from '../utils/imageUtils';
+import { resolveSectionImage, getSectionFallbackCandidates, handleImageError } from '../utils/imageUtils';
 
 interface CategoriesSectionProps {
   categories: ProductCategory[];
@@ -152,23 +151,28 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
 
         {/* Grid Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6">
-          <AnimatePresence mode="popLayout">
-            {filteredCategories.map((cat, idx) => (
-              <motion.div
+          {filteredCategories.map((cat) => {
+            const alternateUrls = cat.bannerImage ? [cat.bannerImage] : [];
+            const resolvedSrc = resolveSectionImage(cat.image, 'category', cat.name, cat.name, alternateUrls);
+            const fallbackCandidates = [
+              ...(cat.bannerImage ? [cat.bannerImage] : []),
+              ...getSectionFallbackCandidates('category', cat.name, cat.name),
+            ];
+
+            return (
+              <div
                 key={cat.id}
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.4, delay: idx * 0.02 }}
                 onClick={() => onSelectCategory(cat.id)}
                 className="group bg-white rounded-2xl border border-slate-200/85 shadow-sm hover:shadow-xl hover:border-blue-500/60 hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col justify-between overflow-hidden"
               >
                 <div className="relative h-32 sm:h-48 w-full overflow-hidden bg-gradient-to-b from-slate-100 to-slate-200/60">
                   <img
-                    src={normalizeProductImage(cat.image, cat.name)}
+                    key={`${cat.id}-${resolvedSrc}`}
+                    src={resolvedSrc}
                     alt={`${cat.name} - Luxury Sanitaryware & Building Materials | Zafar Sarwar Traders Pakistan`}
-                    onError={(e) => handleImageError(e, cat.name)}
-                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImageError(e, cat.name, cat.name, fallbackCandidates, 'category')}
+                    loading="eager"
                     decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
@@ -209,9 +213,9 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                     </button>
                   </div>
                 </div>
-              </motion.div>
-            ))}
-          </AnimatePresence>
+              </div>
+            );
+          })}
         </div>
 
       </div>

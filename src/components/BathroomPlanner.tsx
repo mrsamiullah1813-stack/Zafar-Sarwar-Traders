@@ -32,6 +32,7 @@ import { Product, EasyBathroomPlannerConfig, BathroomPackageItem, EasyBathroomPl
 import { defaultEasyBathroomPlannerConfig } from '../data/defaultPlannerConfig';
 import { generateBathroomPackage, buildPlannerWhatsAppMessage, formatPKR } from '../utils/bathroomPlannerEngine';
 import { trackAction } from '../utils/analyticsStorage';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 interface BathroomPlannerProps {
   products: Product[];
@@ -704,8 +705,10 @@ export const BathroomPlanner: React.FC<BathroomPlannerProps> = ({
                         >
                           <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700">
                             <img
-                              src={item.product.images?.[0] || item.product.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=400&q=80'}
+                              src={resolveProductImage(item.product)}
                               alt={item.product.name}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImageError(e, item.product.category, item.product.name, getProductImageFallbacks(item.product))}
                               className="w-full h-full object-cover"
                             />
                             {item.product.brand && (

@@ -26,6 +26,7 @@ import {
   savePricingTypographySettings, 
   applyPricingTypographyToRoot 
 } from '../utils/storage';
+import { getNeutralImagePlaceholder } from '../utils/imageUtils';
 
 interface AdminPricingAppearanceManagerProps {
   onSaved?: (settings: PricingTypographySettings) => void;
@@ -948,9 +949,8 @@ export const AdminPricingAppearanceManager: React.FC<AdminPricingAppearanceManag
               {/* Product Image */}
               <div className="relative h-48 bg-slate-900 flex items-center justify-center p-4 overflow-hidden">
                 <img
-                  src="https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=600&q=80"
+                  src={getNeutralImagePlaceholder('Luxury Bathrooms', 'Single-Lever Basin Mixer Chrome')}
                   alt="Single-Lever Basin Mixer Chrome"
-                  referrerPolicy="no-referrer"
                   className="h-full max-w-full object-contain filter drop-shadow-lg group-hover:scale-105 transition-transform duration-500"
                 />
                 

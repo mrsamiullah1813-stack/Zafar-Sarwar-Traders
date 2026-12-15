@@ -37,7 +37,7 @@ import {
 } from '../utils/pricingUtils';
 import { hasActivePaintShades, getActivePaintShades } from '../utils/paintShadeUtils';
 import { getProductSlug, getCategorySlug, getBrandSlug } from '../utils/slugUtils';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 import { updateSeoMetadata } from '../utils/seoUtils';
 
 interface StorePageProps {
@@ -660,13 +660,21 @@ export const StorePage: React.FC<StorePageProps> = ({
                         className="relative w-full h-44 sm:h-56 bg-slate-50 p-3 sm:p-4 flex items-center justify-center cursor-pointer overflow-hidden"
                         onClick={() => onNavigate(`/product/${productSlug}`)}
                       >
-                        <img
-                          src={resolveProductImage(product)}
-                          alt={`${product.name} - ${product.category || 'Sanitaryware & Building Materials'} Chiniot`}
-                          onError={(e) => handleImageError(e, product.category, product.name)}
-                          className="max-h-full max-w-full object-contain filter group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
-                        />
+                        {(() => {
+                          const storeImg = resolveProductImage(product);
+                          return (
+                            <img
+                              key={`${product.id}-${storeImg}`}
+                              src={storeImg}
+                              alt={`${product.name} - ${product.category || 'Sanitaryware & Building Materials'} Chiniot`}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
+                              className="max-h-full max-w-full object-contain filter group-hover:scale-105 transition-transform duration-300"
+                              loading={storeImg.startsWith('data:') ? 'eager' : 'lazy'}
+                              decoding="async"
+                            />
+                          );
+                        })()}
 
                         {/* Sale Badge */}
                         {pricing.isOnSale && (

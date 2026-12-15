@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   Sparkles, 
   MessageSquare, 
@@ -26,7 +25,7 @@ import { ProductCardRating } from './ProductCardRating';
 import { ProductLikeButton } from './ProductLikeButton';
 import { ProductShareButton } from './ProductShareButton';
 import { getProductPricingDetails, getProductVariantDisplaySummary, hasActiveVariants, getActiveProductPrice, buildProductWhatsAppOrderUrl } from '../utils/pricingUtils';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 interface FeaturedProductsProps {
   products: Product[];
@@ -267,35 +266,33 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsProps> = ({
 
         {/* Product Cards Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-7">
-          <AnimatePresence mode="popLayout">
-            {filteredProducts.map((product, idx) => {
-              const isWishlisted = wishlistIds.includes(product.id);
-              const isCompared = compareIds.includes(product.id);
-              const pricing = getProductPricingDetails(product);
-              const isVariantEnabled = hasActiveVariants(product);
-              const variantSummary = isVariantEnabled ? getProductVariantDisplaySummary(product) : null;
+          {filteredProducts.map((product) => {
+            const isWishlisted = wishlistIds.includes(product.id);
+            const isCompared = compareIds.includes(product.id);
+            const pricing = getProductPricingDetails(product);
+            const isVariantEnabled = hasActiveVariants(product);
+            const variantSummary = isVariantEnabled ? getProductVariantDisplaySummary(product) : null;
+            const resolvedImg = resolveProductImage(product);
 
-              return (
-                <motion.div
-                  key={product.id}
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ duration: 0.35, delay: idx * 0.02 }}
-                  onClick={() => onQuickView(product)}
-                  className="group bg-white rounded-2xl border border-slate-200/85 shadow-sm hover:shadow-xl hover:border-blue-500/60 hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col justify-between overflow-hidden relative"
-                >
-                  
-                  {/* Image Box */}
-                  <div className="relative h-38 sm:h-60 w-full bg-gradient-to-b from-slate-50 to-slate-100/60 overflow-hidden flex items-center justify-center p-2.5 sm:p-3">
-                    <img
-                      src={resolveProductImage(product)}
-                      alt={`${product.name} - Luxury Sanitaryware & Bathroom Fittings Pakistan | Zafar Sarwar Traders`}
-                      loading="lazy"
-                      decoding="async"
-                      onError={(e) => handleImageError(e, product.category, product.name)}
-                      className="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500"
-                    />
+            return (
+              <div
+                key={product.id}
+                onClick={() => onQuickView(product)}
+                className="group bg-white rounded-2xl border border-slate-200/85 shadow-sm hover:shadow-xl hover:border-blue-500/60 hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col justify-between overflow-hidden relative"
+              >
+                
+                {/* Image Box */}
+                <div className="relative h-38 sm:h-60 w-full bg-gradient-to-b from-slate-50 to-slate-100/60 overflow-hidden flex items-center justify-center p-2.5 sm:p-3">
+                  <img
+                    key={`${product.id}-${resolvedImg}`}
+                    src={resolvedImg}
+                    alt={`${product.name} - Luxury Sanitaryware & Bathroom Fittings Pakistan | Zafar Sarwar Traders`}
+                    referrerPolicy="no-referrer"
+                    loading={resolvedImg.startsWith('data:') ? 'eager' : 'lazy'}
+                    decoding="async"
+                    onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
+                    className="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500"
+                  />
 
                     {/* Top Badges */}
                     <div className="absolute top-2 left-2 sm:top-3 sm:left-3 flex flex-col gap-1 sm:gap-1.5 z-10 items-start">
@@ -503,10 +500,9 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsProps> = ({
 
                   </div>
 
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
+              </div>
+            );
+          })}
         </div>
 
         {/* View All Products in Online Store CTA */}

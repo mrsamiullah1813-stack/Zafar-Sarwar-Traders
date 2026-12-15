@@ -7,6 +7,7 @@ import {
 import { CustomerOrder, OrderStatus, PaymentStatus } from '../types';
 import { loadStoredOrders, saveStoredOrders, openWhatsAppLink } from '../utils/storage';
 import { fetchOrdersFromSupabase, fetchSingleOrderFromSupabase, isSupabaseConfigured } from '../services/supabaseService';
+import { normalizeProductImage, handleImageError } from '../utils/imageUtils';
 
 interface OrderTrackingModalProps {
   isOpen: boolean;
@@ -501,7 +502,13 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                       <div key={i} className="pt-2 first:pt-0 flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2">
                           {item.image && (
-                            <img src={item.image} alt={item.productName} className="w-9 h-9 rounded-lg object-cover border" />
+                            <img
+                              src={normalizeProductImage(item.image, 'Order Item', item.productName)}
+                              alt={item.productName}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImageError(e, 'Order Item', item.productName)}
+                              className="w-9 h-9 rounded-lg object-cover border"
+                            />
                           )}
                           <div>
                             <p className="font-bold text-slate-900 line-clamp-1">{item.productName}</p>

@@ -20,7 +20,14 @@ import {
 } from 'lucide-react';
 import { Product, ProductVariant, PaintShade, ProductVideo } from '../types';
 import { VideoPlayer } from './VideoPlayer';
-import { normalizeProductImage, resolveProductImage, getCategoryFallbackImage, handleImageError } from '../utils/imageUtils';
+import {
+  normalizeRawImagePath,
+  isImageSourceUnusable,
+  resolveProductImage,
+  getNeutralImagePlaceholder,
+  getProductImageFallbacks,
+  handleImageError,
+} from '../utils/imageUtils';
 
 export interface ProductMediaItem {
   id: string;
@@ -55,7 +62,7 @@ export function compileProductMediaList(
 
   // 1. Primary Product Image
   const normalizedPrimary = resolveProductImage(product);
-  if (normalizedPrimary && normalizedPrimary.trim() !== '') {
+  if (normalizedPrimary && !normalizedPrimary.startsWith('data:image/svg+xml')) {
     seenUrls.add(normalizedPrimary);
     items.push({
       id: `media-primary-${product.id}`,
@@ -71,8 +78,13 @@ export function compileProductMediaList(
   // 2. Additional Gallery Images
   if (Array.isArray(product.images)) {
     product.images.forEach((rawImgUrl, idx) => {
-      const imgUrl = normalizeProductImage(rawImgUrl, product.category, product.name);
-      if (imgUrl && typeof imgUrl === 'string' && imgUrl.trim() !== '' && !seenUrls.has(imgUrl)) {
+      const imgUrl = normalizeRawImagePath(rawImgUrl);
+      if (
+        imgUrl &&
+        !imgUrl.startsWith('data:image/svg+xml') &&
+        !isImageSourceUnusable(imgUrl, 'product') &&
+        !seenUrls.has(imgUrl)
+      ) {
         seenUrls.add(imgUrl);
         items.push({
           id: `media-gallery-${product.id}-${idx}`,
@@ -101,13 +113,19 @@ export function compileProductMediaList(
   });
 
   uniqueVariantMap.forEach((v) => {
-    if (v.image && v.image.trim() !== '' && !seenUrls.has(v.image)) {
-      seenUrls.add(v.image);
+    const normVariantImg = normalizeRawImagePath(v.image);
+    if (
+      normVariantImg &&
+      !normVariantImg.startsWith('data:image/svg+xml') &&
+      !isImageSourceUnusable(normVariantImg, 'product') &&
+      !seenUrls.has(normVariantImg)
+    ) {
+      seenUrls.add(normVariantImg);
       const optionLabel = product.optionName || 'Variant';
       items.push({
         id: `media-variant-${v.id}`,
         type: 'image',
-        url: v.image,
+        url: normVariantImg,
         title: `${product.name} — ${v.name}`,
         caption: `${optionLabel}: ${v.name}${v.sku ? ` • SKU: ${v.sku}` : ''}`,
         badge: v.name,
@@ -120,10 +138,16 @@ export function compileProductMediaList(
   });
 
   // 4. Paint Shade Cards & Reference Images
-  const shadeSheetUrl = product.shadeSheetUrl || product.paintShadesConfig?.shadeSheetUrl;
+  const rawShadeSheetUrl = product.shadeSheetUrl || product.paintShadesConfig?.shadeSheetUrl;
+  const shadeSheetUrl = normalizeRawImagePath(rawShadeSheetUrl);
   const shadeSheetName = product.paintShadesConfig?.shadeSheetName || 'Manufacturer Color Chart & Shade Card Reference';
 
-  if (shadeSheetUrl && shadeSheetUrl.trim() !== '' && !seenUrls.has(shadeSheetUrl)) {
+  if (
+    shadeSheetUrl &&
+    !shadeSheetUrl.startsWith('data:image/svg+xml') &&
+    !isImageSourceUnusable(shadeSheetUrl, 'product') &&
+    !seenUrls.has(shadeSheetUrl)
+  ) {
     seenUrls.add(shadeSheetUrl);
     items.push({
       id: `media-shadesheet-${product.id}`,
@@ -138,8 +162,13 @@ export function compileProductMediaList(
 
   const shades = Array.isArray(product.shadesList) ? product.shadesList : (Array.isArray(product.paintShadesConfig?.shades) ? product.paintShadesConfig.shades : []);
   shades.forEach((shade) => {
-    const shadeImg = shade.referenceImage || shade.image;
-    if (shadeImg && shadeImg.trim() !== '' && !seenUrls.has(shadeImg)) {
+    const shadeImg = normalizeRawImagePath(shade.referenceImage || shade.image);
+    if (
+      shadeImg &&
+      !shadeImg.startsWith('data:image/svg+xml') &&
+      !isImageSourceUnusable(shadeImg, 'product') &&
+      !seenUrls.has(shadeImg)
+    ) {
       seenUrls.add(shadeImg);
       items.push({
         id: `media-shade-${shade.id}`,
@@ -177,7 +206,7 @@ export function compileProductMediaList(
     items.push({
       id: `media-fallback-${product.id}`,
       type: 'image',
-      url: getCategoryFallbackImage(product.category, product.name),
+      url: getNeutralImagePlaceholder(product.category, product.name),
       title: product.name,
       caption: 'Luxury Sanitaryware & Building Materials',
       badge: 'Display',
@@ -660,7 +689,7 @@ export const ProductMediaViewer: React.FC<ProductMediaViewerProps> = ({
                 )}
 
                 <motion.img
-                  key={currentMedia.id}
+                  key={`${currentMedia.id}-${currentMedia.url}`}
                   ref={imageRef}
                   src={currentMedia.url}
                   alt={currentMedia.title}
@@ -668,7 +697,7 @@ export const ProductMediaViewer: React.FC<ProductMediaViewerProps> = ({
                   onLoad={() => setImageLoading(false)}
                   onError={(e) => {
                     setImageLoading(false);
-                    handleImageError(e, product.category, product.name);
+                    handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product');
                   }}
                   style={{
                     transform: `scale(${zoomLevel}) translate(${panPosition.x / zoomLevel}px, ${panPosition.y / zoomLevel}px)`,
@@ -738,9 +767,11 @@ export const ProductMediaViewer: React.FC<ProductMediaViewerProps> = ({
                       </div>
                     ) : (
                       <img
+                        key={`thumb-${item.id}-${item.url}`}
                         src={item.url}
                         alt={item.title}
                         referrerPolicy="no-referrer"
+                        onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
                         className="w-full h-full object-cover"
                       />
                     )}

@@ -25,6 +25,7 @@ import {
 import { PaymentMethodConfig, PaymentMethodType, CheckoutSettings } from '../types';
 import { defaultPaymentMethods, loadPaymentMethods, savePaymentMethods, loadCheckoutSettings, saveCheckoutSettings, safeSetLocalStorage, STORAGE_KEYS } from '../utils/storage';
 import { uploadMediaToSupabase, fetchPaymentMethodsFromSupabase } from '../services/supabaseService';
+import { normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface AdminPaymentMethodsManagerProps {
   onSaveNotice?: (message: string) => void;
@@ -434,8 +435,9 @@ export const AdminPaymentMethodsManager: React.FC<AdminPaymentMethodsManagerProp
                     <div className="w-11 h-11 rounded-lg bg-stone-100 border border-stone-200 flex items-center justify-center shrink-0 overflow-hidden p-1 bg-white">
                       {method.logoUrl && method.type !== 'cod' ? (
                         <img 
-                          src={method.logoUrl} 
+                          src={normalizeRawImagePath(method.logoUrl)} 
                           alt={method.name} 
+                          onError={(e) => handleImageError(e, 'Payment Method', method.name)}
                           className="w-full h-full object-contain" 
                           referrerPolicy="no-referrer"
                         />
@@ -517,8 +519,9 @@ export const AdminPaymentMethodsManager: React.FC<AdminPaymentMethodsManagerProp
                 {method.qrCodeUrl && (
                   <div className="flex items-center gap-2 text-xs text-stone-600 mb-3 bg-amber-50/60 p-2 rounded-lg border border-amber-200/60">
                     <img 
-                      src={method.qrCodeUrl || undefined} 
+                      src={normalizeRawImagePath(method.qrCodeUrl) || undefined} 
                       alt="Payment QR" 
+                      onError={(e) => handleImageError(e, 'Payment QR', method.name)}
                       className="w-8 h-8 rounded border border-stone-300 object-cover bg-white"
                       referrerPolicy="no-referrer"
                     />
@@ -676,8 +679,9 @@ export const AdminPaymentMethodsManager: React.FC<AdminPaymentMethodsManagerProp
                   {editingMethod.logoUrl ? (
                     <div className="relative group shrink-0">
                       <img 
-                        src={editingMethod.logoUrl} 
+                        src={normalizeRawImagePath(editingMethod.logoUrl)} 
                         alt="Payment Method Logo" 
+                        onError={(e) => handleImageError(e, 'Payment Method Logo', editingMethod.name)}
                         className="w-16 h-16 rounded-xl border border-stone-300 object-contain p-1 bg-white shadow-xs"
                         referrerPolicy="no-referrer"
                       />
@@ -796,8 +800,9 @@ export const AdminPaymentMethodsManager: React.FC<AdminPaymentMethodsManagerProp
                       {editingMethod.qrCodeUrl ? (
                         <div className="relative group">
                           <img 
-                            src={editingMethod.qrCodeUrl} 
+                            src={normalizeRawImagePath(editingMethod.qrCodeUrl)} 
                             alt="QR Code" 
+                            onError={(e) => handleImageError(e, 'Payment QR', editingMethod.name)}
                             className="w-16 h-16 rounded-lg border border-stone-300 object-cover bg-white"
                             referrerPolicy="no-referrer"
                           />

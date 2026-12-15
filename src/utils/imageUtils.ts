@@ -1,252 +1,593 @@
 import React from 'react';
 
-// Highly reliable, verified high-resolution fallback images for each category
-export const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
-  // Sanitaryware & Showers
-  shower: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
-  sanitary: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
-  faucet: 'https://images.unsplash.com/photo-1585909692994-394e33917d0d?auto=format&fit=crop&w=800&q=80',
-  basin: 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=800&q=80',
-  sink: 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=800&q=80',
-  commode: 'https://images.unsplash.com/photo-1564540586988-aa4e53c3d799?auto=format&fit=crop&w=800&q=80',
-  toilet: 'https://images.unsplash.com/photo-1564540586988-aa4e53c3d799?auto=format&fit=crop&w=800&q=80',
-  pan: 'https://images.unsplash.com/photo-1564540586988-aa4e53c3d799?auto=format&fit=crop&w=800&q=80',
-  vanity: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
-  mirror: 'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=80',
+const SUPABASE_STORAGE_ORIGIN = 'https://hdbqzhyaluwbktogbfvu.supabase.co';
+const SUPABASE_STORAGE_PUBLIC_PREFIX = `${SUPABASE_STORAGE_ORIGIN}/storage/v1/object/public`;
 
-  // Plumbing, Pipes & Water Systems
-  pipe: 'https://images.unsplash.com/photo-1542013936693-884638332954?auto=format&fit=crop&w=800&q=80',
-  plumbing: 'https://images.unsplash.com/photo-1542013936693-884638332954?auto=format&fit=crop&w=800&q=80',
-  pprc: 'https://images.unsplash.com/photo-1542013936693-884638332954?auto=format&fit=crop&w=800&q=80',
-  pvc: 'https://images.unsplash.com/photo-1542013936693-884638332954?auto=format&fit=crop&w=800&q=80',
-  cpvc: 'https://images.unsplash.com/photo-1542013936693-884638332954?auto=format&fit=crop&w=800&q=80',
-  tank: 'https://images.unsplash.com/photo-1507652313519-d4e9174996dd?auto=format&fit=crop&w=800&q=80',
-  pump: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80',
+export type ImageSubsystem =
+  | 'category'
+  | 'hero'
+  | 'brand'
+  | 'gallery'
+  | 'about'
+  | 'product'
+  | 'global';
 
-  // Building Materials, Concrete & Construction
-  cement: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80',
-  sand: 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=800&q=80',
-  crush: 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=800&q=80',
-  bajri: 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=800&q=80',
-  aggregate: 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=800&q=80',
-  tilebond: 'https://images.unsplash.com/photo-1541888946425-d0fbb186a5b7?auto=format&fit=crop&w=800&q=80',
-  adhesive: 'https://images.unsplash.com/photo-1541888946425-d0fbb186a5b7?auto=format&fit=crop&w=800&q=80',
-  material: 'https://images.unsplash.com/photo-1541888946425-d0fbb186a5b7?auto=format&fit=crop&w=800&q=80',
-  steel: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80',
+// Intended local AI-generated showroom imagery (for Hero, Categories, Brands, Gallery, About sections ONLY — never for product cards)
+export const SHOWROOM_LOCAL_IMAGES = {
+  hero: '/assets/images/luxury_showroom_hero_1785655655475.jpg',
+  faucets: '/assets/images/luxury_faucet_shower_1785655667949.jpg',
+  materials: '/assets/images/building_materials_display_1785655681621.jpg',
+} as const;
 
-  // Paints & Coatings
-  paint: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?auto=format&fit=crop&w=800&q=80',
-  primer: 'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?auto=format&fit=crop&w=800&q=80',
-  enamel: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?auto=format&fit=crop&w=800&q=80',
-  emulsion: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?auto=format&fit=crop&w=800&q=80',
-  weathercare: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?auto=format&fit=crop&w=800&q=80',
+// Scoped session-level failed image tracking to isolate subsystems and stop infinite retries
+const failedImageUrlsByScope = new Map<ImageSubsystem, Set<string>>();
+const failedSupabaseStorageUrls = new Set<string>();
+const SUPABASE_BLOCKED_SESSION_KEY = 'zst_supa_storage_blocked_until';
+const INLINE_API_UNAVAILABLE_SESSION_KEY = 'zst_inline_api_unavailable_until';
 
-  // Home & Kitchen Appliances
-  appliance: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80',
-  stove: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80',
-  geyser: 'https://images.unsplash.com/photo-1507652313519-d4e9174996dd?auto=format&fit=crop&w=800&q=80',
+// Confirmed dead external image IDs (HEAD 404 text/html) so stale caches fall back immediately
+const KNOWN_DEAD_IMAGE_SUBSTRINGS = [
+  'photo-1585909692994-394e33917d0d',
+  'photo-1541888946425-d0fbb186a5b7',
+];
 
-  // Default fallback
-  default: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80'
-};
+function readSessionTimestamp(key: string): number {
+  try {
+    if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(key);
+      const parsed = raw ? Number(raw) : 0;
+      return Number.isFinite(parsed) && parsed > Date.now() ? parsed : 0;
+    }
+  } catch {}
+  return 0;
+}
 
-/**
- * Returns a category-smart fallback image URL based on category or name keywords.
- */
-export function getCategoryFallbackImage(category?: string, name?: string): string {
-  const combined = `${category || ''} ${name || ''}`.toLowerCase();
+function writeSessionTimestamp(key: string, untilTs: number): void {
+  try {
+    if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+      if (untilTs > Date.now()) {
+        sessionStorage.setItem(key, String(untilTs));
+      } else {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {}
+}
 
-  if (combined.includes('cement')) return CATEGORY_FALLBACK_IMAGES.cement;
-  if (combined.includes('sand')) return CATEGORY_FALLBACK_IMAGES.sand;
-  if (combined.includes('crush') || combined.includes('bajri') || combined.includes('aggregate')) return CATEGORY_FALLBACK_IMAGES.crush;
-  if (combined.includes('tile bond') || combined.includes('adhesive')) return CATEGORY_FALLBACK_IMAGES.tilebond;
-  if (combined.includes('paint') || combined.includes('primer') || combined.includes('enamel') || combined.includes('emulsion') || combined.includes('grout')) {
-    return CATEGORY_FALLBACK_IMAGES.paint;
+let supabaseStorageBlockedUntil = readSessionTimestamp(SUPABASE_BLOCKED_SESSION_KEY);
+let inlineApiUnavailableUntil = readSessionTimestamp(INLINE_API_UNAVAILABLE_SESSION_KEY);
+let supabaseProbeInFlight: Promise<boolean> | null = null;
+let lastSupabaseProbeAt = 0;
+
+const placeholderCache = new Map<string, string>();
+
+function getScopeSet(scope: ImageSubsystem): Set<string> {
+  let set = failedImageUrlsByScope.get(scope);
+  if (!set) {
+    set = new Set<string>();
+    failedImageUrlsByScope.set(scope, set);
   }
-  if (combined.includes('pipe') || combined.includes('pprc') || combined.includes('cpvc') || combined.includes('pvc') || combined.includes('fitting')) {
-    return CATEGORY_FALLBACK_IMAGES.pipe;
-  }
-  if (combined.includes('tank')) return CATEGORY_FALLBACK_IMAGES.tank;
-  if (combined.includes('basin') || combined.includes('sink') || combined.includes('bowl') || combined.includes('vanity')) {
-    return CATEGORY_FALLBACK_IMAGES.basin;
-  }
-  if (combined.includes('commode') || combined.includes('toilet') || combined.includes('pan') || combined.includes('seat') || combined.includes('flush')) {
-    return CATEGORY_FALLBACK_IMAGES.commode;
-  }
-  if (combined.includes('stove') || combined.includes('geyser') || combined.includes('heater') || combined.includes('appliance')) {
-    return CATEGORY_FALLBACK_IMAGES.appliance;
-  }
-  if (combined.includes('faucet') || combined.includes('tap') || combined.includes('mixer')) return CATEGORY_FALLBACK_IMAGES.faucet;
-  if (combined.includes('shower')) return CATEGORY_FALLBACK_IMAGES.shower;
-  if (combined.includes('mirror')) return CATEGORY_FALLBACK_IMAGES.mirror;
-  if (combined.includes('building') || combined.includes('material') || combined.includes('steel')) return CATEGORY_FALLBACK_IMAGES.material;
+  return set;
+}
 
-  return CATEGORY_FALLBACK_IMAGES.default;
+export function isShowroomLocalImage(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  return trimmed.startsWith('/assets/images/') || trimmed.includes('/assets/images/');
+}
+
+function canonicalizeUrlForCompare(val?: string | null): string {
+  if (!val || typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed;
+  try {
+    const baseOrigin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'http://localhost';
+    const parsed = new URL(trimmed, baseOrigin);
+    if (parsed.origin === baseOrigin) {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+    return parsed.href;
+  } catch {
+    return trimmed;
+  }
+}
+
+const INVALID_IMAGE_TOKENS = new Set([
+  'undefined',
+  'null',
+  'none',
+  'n/a',
+  'na',
+  'false',
+  'true',
+  'placeholder',
+  'no-image',
+  'no_image',
+  '[null]',
+  '[undefined]',
+  '{}',
+  '[]',
+  '""',
+  "''",
+]);
+
+function escapeXml(str: string): string {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function safeDecodeURIComponent(value: string): string {
+  if (!value) return '';
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+export function isSupabaseStorageBlocked(): boolean {
+  return Date.now() < supabaseStorageBlockedUntil;
+}
+
+export function markSupabaseStorageBlocked(cooldownMs: number = 60_000): void {
+  const nextUntil = Date.now() + Math.max(5_000, cooldownMs);
+  const wasBlocked = isSupabaseStorageBlocked();
+  if (nextUntil > supabaseStorageBlockedUntil) {
+    supabaseStorageBlockedUntil = nextUntil;
+    writeSessionTimestamp(SUPABASE_BLOCKED_SESSION_KEY, nextUntil);
+  }
+  if (!wasBlocked && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent('zst_supabase_storage_blocked'));
+    } catch {}
+  }
+}
+
+export function clearSupabaseStorageBlocked(): void {
+  supabaseStorageBlockedUntil = 0;
+  failedSupabaseStorageUrls.clear();
+  lastSupabaseProbeAt = 0;
+  writeSessionTimestamp(SUPABASE_BLOCKED_SESSION_KEY, 0);
+}
+
+export function isInlineMediaUrl(url?: string | null): boolean {
+  return typeof url === 'string' && url.includes('/api/media/inline/');
+}
+
+export function markInlineApiUnavailable(cooldownMs: number = 180_000): void {
+  const until = Date.now() + Math.max(5_000, cooldownMs);
+  if (until > inlineApiUnavailableUntil) {
+    inlineApiUnavailableUntil = until;
+    writeSessionTimestamp(INLINE_API_UNAVAILABLE_SESSION_KEY, until);
+  }
+}
+
+export function isKnownDeadImageUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  return KNOWN_DEAD_IMAGE_SUBSTRINGS.some(token => url.includes(token));
+}
+
+export function markImageUrlFailed(
+  url?: string | null,
+  scope: ImageSubsystem = 'global'
+): void {
+  if (!url || typeof url !== 'string') return;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('data:image/svg+xml')) return;
+  // Local showroom imagery should never be permanently poisoned across cards or sections
+  if (isShowroomLocalImage(trimmed)) return;
+  getScopeSet(scope).add(trimmed);
+}
+
+export function isImageUrlFailed(
+  url?: string | null,
+  scope: ImageSubsystem = 'global'
+): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed || isShowroomLocalImage(trimmed)) return false;
+  return getScopeSet(scope).has(trimmed);
+}
+
+export function resetFailedImageUrls(scope?: ImageSubsystem): void {
+  if (scope) {
+    failedImageUrlsByScope.delete(scope);
+    return;
+  }
+  failedImageUrlsByScope.clear();
+  failedSupabaseStorageUrls.clear();
+}
+
+export function isSupabaseStorageUrl(url?: string | null): boolean {
+  return typeof url === 'string' && url.includes('.supabase.co/storage/');
+}
+
+export function isImageSourceUnusable(
+  url?: string | null,
+  scope: ImageSubsystem = 'global'
+): boolean {
+  if (!url || typeof url !== 'string') return true;
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  if (isKnownDeadImageUrl(trimmed)) return true;
+  if (isImageUrlFailed(trimmed, scope)) return true;
+  if (isSupabaseStorageBlocked() && isSupabaseStorageUrl(trimmed)) return true;
+  if (Date.now() < inlineApiUnavailableUntil && isInlineMediaUrl(trimmed)) return true;
+  return false;
 }
 
 /**
- * Cleans, sanitizes, and normalizes a product image URL:
- * - Handles strings, objects with URL, arrays, and JSON-encoded image fields
- * - Rewrites `/src/assets/images/...` to `/assets/images/...`
- * - Resolves relative Supabase storage paths (e.g., `project media/uploads/...`)
- * - Properly percent-encodes spaces in Supabase and CDN URLs (e.g., `project%20media`)
- * - Replaces empty or corrupted image strings with a high-resolution, category-matching image
+ * Lightweight deduplicated probe when a Supabase Storage <img> fails in the browser,
+ * so HTTP 402 quota exhaustion immediately pauses redundant Supabase image requests
+ * without false-blocking on a single missing 404 file.
  */
-export function normalizeProductImage(image?: string | null | any, category?: string, name?: string): string {
-  if (!image) {
-    return getCategoryFallbackImage(category, name);
-  }
+export async function probeSupabaseStorageStatus(sampleUrl: string): Promise<boolean> {
+  if (isSupabaseStorageBlocked()) return true;
+  if (typeof fetch !== 'function' || !isSupabaseStorageUrl(sampleUrl)) return false;
 
-  // Handle accidental object input (e.g., { url: '...' })
-  if (typeof image === 'object') {
-    if (Array.isArray(image) && image.length > 0) {
-      return normalizeProductImage(image[0], category, name);
-    }
-    if (typeof image.url === 'string') {
-      return normalizeProductImage(image.url, category, name);
-    }
-    if (typeof image.image === 'string') {
-      return normalizeProductImage(image.image, category, name);
-    }
-    return getCategoryFallbackImage(category, name);
-  }
+  const now = Date.now();
+  if (supabaseProbeInFlight) return supabaseProbeInFlight;
+  if (now - lastSupabaseProbeAt < 15_000) return isSupabaseStorageBlocked();
 
-  if (typeof image !== 'string') {
-    return getCategoryFallbackImage(category, name);
-  }
-
-  let trimmed = image.trim();
-
-  // If string contains JSON array like '["https://..."]' or '["/uploads/..."]'
-  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+  lastSupabaseProbeAt = now;
+  supabaseProbeInFlight = (async () => {
     try {
-      const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        for (const item of parsed) {
-          if (typeof item === 'string' && item.trim().length > 3) {
-            trimmed = item.trim();
-            break;
-          }
-        }
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
+      const res = await fetch(sampleUrl, {
+        method: 'HEAD',
+        signal: controller?.signal,
+      });
+      if (timeoutId) clearTimeout(timeoutId);
+      if (res.status === 402) {
+        markSupabaseStorageBlocked(60_000);
+        return true;
       }
-    } catch (e) {}
+      return false;
+    } catch {
+      return isSupabaseStorageBlocked();
+    } finally {
+      supabaseProbeInFlight = null;
+    }
+  })();
+
+  return supabaseProbeInFlight;
+}
+
+/**
+ * Generates a crisp, light studio SVG placeholder matching Zafar Sarwar Traders' storefront surfaces.
+ * Works cleanly inside light cards (even with mix-blend-multiply) and dark modals without harsh black boxes.
+ */
+export function getNeutralImagePlaceholder(category?: string, name?: string): string {
+  const rawLabel = (category || name || 'Zafar Sarwar Traders').trim();
+  const shortLabel = rawLabel.length > 26 ? `${rawLabel.slice(0, 23).trim()}...` : rawLabel;
+  const cacheKey = shortLabel.toLowerCase();
+
+  const cached = placeholderCache.get(cacheKey);
+  if (cached) return cached;
+
+  const safeLabel = escapeXml(shortLabel || 'Product Display');
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600" role="img" aria-label="Product image unavailable">',
+    '<defs>',
+    '<linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">',
+    '<stop offset="0%" stop-color="#f8fafc"/>',
+    '<stop offset="100%" stop-color="#eef2f6"/>',
+    '</linearGradient>',
+    '</defs>',
+    '<rect width="600" height="600" rx="24" fill="url(#bg)"/>',
+    '<rect x="28" y="28" width="544" height="544" rx="18" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="8 6"/>',
+    '<g transform="translate(240,206)" fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.78">',
+    '<rect x="0" y="0" width="120" height="96" rx="16" fill="#ffffff" stroke="#94a3b8" stroke-width="2.5"/>',
+    '<circle cx="38" cy="34" r="9"/>',
+    '<path d="M14 78 L46 48 L72 72 L90 56 L106 78"/>',
+    '</g>',
+    `<text x="300" y="354" text-anchor="middle" fill="#0f172a" font-family="system-ui, -apple-system, sans-serif" font-size="21" font-weight="700">${safeLabel}</text>`,
+    '<text x="300" y="388" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500">Product Image Updating Soon</text>',
+    '</svg>'
+  ].join('');
+
+  const dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  if (placeholderCache.size < 100) {
+    placeholderCache.set(cacheKey, dataUri);
+  }
+  return dataUri;
+}
+
+export const NEUTRAL_IMAGE_PLACEHOLDER = getNeutralImagePlaceholder('Zafar Sarwar Traders');
+
+// Kept for backwards compatibility with any legacy callers; maps strictly to neutral placeholder (no Unsplash)
+export const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
+  default: NEUTRAL_IMAGE_PLACEHOLDER
+};
+
+export function getCategoryFallbackImage(category?: string, name?: string): string {
+  return getNeutralImagePlaceholder(category, name);
+}
+
+/**
+ * Intended local AI-generated showroom fallback candidates ONLY for editorial/section placements
+ * (Hero banners, Category cards, Brand visuals, Showroom Gallery, About section).
+ * Never used as product card photography.
+ */
+export function getSectionFallbackCandidates(
+  sectionType: 'hero' | 'category' | 'brand' | 'gallery' | 'about',
+  category?: string,
+  name?: string
+): string[] {
+  const hint = `${category || ''} ${name || ''}`.toLowerCase();
+
+  if (
+    hint.includes('faucet') ||
+    hint.includes('shower') ||
+    hint.includes('mixer') ||
+    hint.includes('tap') ||
+    hint.includes('faisal') ||
+    hint.includes('grohe') ||
+    hint.includes('hansgrohe')
+  ) {
+    return [
+      SHOWROOM_LOCAL_IMAGES.faucets,
+      SHOWROOM_LOCAL_IMAGES.hero,
+      SHOWROOM_LOCAL_IMAGES.materials,
+    ];
   }
 
   if (
-    trimmed === '' ||
-    trimmed === 'undefined' ||
-    trimmed === 'null' ||
-    trimmed === '""' ||
-    trimmed.length < 3
+    hint.includes('pipe') ||
+    hint.includes('pvc') ||
+    hint.includes('upvc') ||
+    hint.includes('cpvc') ||
+    hint.includes('ppr') ||
+    hint.includes('cement') ||
+    hint.includes('sand') ||
+    hint.includes('crush') ||
+    hint.includes('construction') ||
+    hint.includes('building') ||
+    hint.includes('material') ||
+    hint.includes('plumb') ||
+    hint.includes('paint') ||
+    hint.includes('putty') ||
+    hint.includes('pump') ||
+    hint.includes('tank') ||
+    hint.includes('valve') ||
+    hint.includes('dura') ||
+    hint.includes('popular') ||
+    hint.includes('nippon')
   ) {
-    return getCategoryFallbackImage(category, name);
+    return [
+      SHOWROOM_LOCAL_IMAGES.materials,
+      SHOWROOM_LOCAL_IMAGES.hero,
+      SHOWROOM_LOCAL_IMAGES.faucets,
+    ];
   }
 
-  // Support base64 data URLs and blob URLs directly without modification
-  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+  if (sectionType === 'hero' || sectionType === 'about') {
+    return [
+      SHOWROOM_LOCAL_IMAGES.hero,
+      SHOWROOM_LOCAL_IMAGES.faucets,
+      SHOWROOM_LOCAL_IMAGES.materials,
+    ];
+  }
+
+  return [
+    SHOWROOM_LOCAL_IMAGES.hero,
+    SHOWROOM_LOCAL_IMAGES.faucets,
+    SHOWROOM_LOCAL_IMAGES.materials,
+  ];
+}
+
+/**
+ * Resolves an image for non-product sections (hero banners, categories, brands, gallery, about)
+ * falling back to intended local showroom assets if the primary URL is missing, failed, or quota-blocked.
+ */
+export function resolveSectionImage(
+  primaryUrl?: string | null | unknown,
+  sectionType: 'hero' | 'category' | 'brand' | 'gallery' | 'about' = 'category',
+  category?: string,
+  name?: string,
+  alternateUrls: (string | null | undefined)[] = []
+): string {
+  const normalizedList: string[] = [];
+  const pushValid = (raw?: unknown) => {
+    const norm = normalizeRawImagePath(raw);
+    if (
+      norm &&
+      !norm.startsWith('data:image/svg+xml') &&
+      !isImageSourceUnusable(norm, sectionType) &&
+      !normalizedList.includes(norm)
+    ) {
+      normalizedList.push(norm);
+    }
+  };
+
+  pushValid(primaryUrl);
+  for (const alt of alternateUrls) {
+    pushValid(alt);
+  }
+  for (const showroomCand of getSectionFallbackCandidates(sectionType, category, name)) {
+    pushValid(showroomCand);
+  }
+
+  return normalizedList[0] || getNeutralImagePlaceholder(category, name);
+}
+
+/**
+ * Extracts and normalizes a raw image input WITHOUT substituting a placeholder for empty strings.
+ * Ideal for persistence layers (localStorage/CMS) so empty images are never overwritten with placeholders.
+ */
+export function normalizeRawImagePath(image?: unknown): string {
+  if (!image) return '';
+
+  if (typeof image === 'object') {
+    if (Array.isArray(image)) {
+      for (const item of image) {
+        const res = normalizeRawImagePath(item);
+        if (res) return res;
+      }
+      return '';
+    }
+    const obj = image as Record<string, unknown>;
+    for (const key of ['url', 'image', 'src', 'publicUrl', 'imageUrl']) {
+      if (typeof obj[key] === 'string') {
+        const res = normalizeRawImagePath(obj[key]);
+        if (res) return res;
+      }
+    }
+    return '';
+  }
+
+  if (typeof image !== 'string') return '';
+
+  let trimmed = image.trim();
+
+  // Unwrap JSON-encoded image arrays like '["/uploads/a.jpg"]'
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          const res = normalizeRawImagePath(item);
+          if (res) return res;
+        }
+        return '';
+      }
+    } catch {
+      // Keep original string if not valid JSON
+    }
+  }
+
+  if (trimmed === '' || trimmed.length < 3 || INVALID_IMAGE_TOKENS.has(trimmed.toLowerCase())) {
+    return '';
+  }
+
+  // Keep inline data URIs (data:image/*) and blob URIs intact
+  if (trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')) {
     return trimmed;
   }
+  if (trimmed.startsWith('data:')) {
+    return '';
+  }
 
-  // Handle accidental unescaped backslashes in paths
+  // Convert accidental Windows backslashes
   if (trimmed.includes('\\')) {
     trimmed = trimmed.replace(/\\/g, '/');
   }
 
-  // Resolve relative Supabase storage bucket paths (only if explicitly prefixed with project media)
-  if (trimmed.startsWith('project media/') || trimmed.startsWith('project-media/')) {
-    trimmed = `https://hdbqzhyaluwbktogbfvu.supabase.co/storage/v1/object/public/${trimmed}`;
-  } else if (trimmed.startsWith('/storage/v1/object/public/')) {
-    trimmed = `https://hdbqzhyaluwbktogbfvu.supabase.co${trimmed}`;
+  // Rewrite legacy Vite `/src/assets/` path to served `/assets/` path
+  if (trimmed.startsWith('/src/assets/')) {
+    return trimmed.replace('/src/assets/', '/assets/').replace(/ /g, '%20');
+  }
+  if (trimmed.startsWith('src/assets/')) {
+    return `/${trimmed.replace('src/assets/', 'assets/').replace(/ /g, '%20')}`;
+  }
+  if (trimmed.startsWith('assets/')) {
+    return `/${trimmed.replace(/ /g, '%20')}`;
   }
 
-  // If it's a full remote URL (http:// or https://), KEEP THE FULL URL! Do NOT strip origin even if it contains /uploads/
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    if (trimmed.includes(' ')) {
-      trimmed = trimmed.replace(/ /g, '%20');
-    }
+  // Keep local inline media proxy URLs untouched (ensure leading slash)
+  if (trimmed.startsWith('/api/media/inline/')) {
     return trimmed;
   }
+  if (trimmed.startsWith('api/media/inline/')) {
+    return `/${trimmed}`;
+  }
 
-  // Resolve legacy local/Express /uploads/ paths to verified public Supabase Storage CDN URL
-  const SUPABASE_STORAGE_PRODUCT_MEDIA_BASE = 'https://hdbqzhyaluwbktogbfvu.supabase.co/storage/v1/object/public/product-media';
+  // Resolve explicit relative Supabase bucket paths ONLY (never rewrite /uploads/)
+  if (trimmed.startsWith('project media/')) {
+    return `${SUPABASE_STORAGE_PUBLIC_PREFIX}/${trimmed.replace(/^project media\//, 'project%20media/').replace(/ /g, '%20')}`;
+  }
+  if (trimmed.startsWith('project-media/')) {
+    return `${SUPABASE_STORAGE_PUBLIC_PREFIX}/${trimmed.replace(/ /g, '%20')}`;
+  }
+  if (trimmed.startsWith('/storage/v1/object/public/')) {
+    return `${SUPABASE_STORAGE_ORIGIN}${trimmed.replace(/ /g, '%20')}`;
+  }
 
-  if (trimmed.startsWith('/uploads/')) {
-    const filename = trimmed.split('/uploads/').pop()?.split('?')[0];
-    if (filename) {
-      return `${SUPABASE_STORAGE_PRODUCT_MEDIA_BASE}/uploads/${encodeURIComponent(decodeURIComponent(filename))}`;
+  // Preserve full http(s) URLs untouched except space encoding
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    const encodedUrl = trimmed.includes(' ') ? trimmed.replace(/ /g, '%20') : trimmed;
+    try {
+      const parsed = new URL(encodedUrl);
+      if (!parsed.hostname || (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost')) {
+        return '';
+      }
+      return encodedUrl;
+    } catch {
+      return '';
     }
   }
-  if (trimmed.startsWith('uploads/')) {
-    const filename = trimmed.replace(/^uploads\//, '').split('?')[0];
-    if (filename) {
-      return `${SUPABASE_STORAGE_PRODUCT_MEDIA_BASE}/uploads/${encodeURIComponent(decodeURIComponent(filename))}`;
-    }
-  }
-  if (trimmed.includes('/uploads/') && !trimmed.startsWith('http')) {
-    const filename = trimmed.split('/uploads/').pop()?.split('?')[0];
-    if (filename) {
-      return `${SUPABASE_STORAGE_PRODUCT_MEDIA_BASE}/uploads/${encodeURIComponent(decodeURIComponent(filename))}`;
-    }
+
+  // Preserve local `/uploads/` paths (do NOT rewrite to supabase.co)
+  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('uploads/') || trimmed.includes('/uploads/')) {
+    const rawTail = trimmed.includes('/uploads/')
+      ? trimmed.split('/uploads/').pop() || ''
+      : trimmed.replace(/^uploads\//, '');
+    const [rawFilePart, queryPart] = rawTail.split('?');
+    const cleanFile = rawFilePart.replace(/^\/+/, '');
+    if (!cleanFile) return '';
+    const encodedSegments = cleanFile
+      .split('/')
+      .filter(Boolean)
+      .map(seg => encodeURIComponent(safeDecodeURIComponent(seg)));
+    if (encodedSegments.length === 0) return '';
+    return `/uploads/${encodedSegments.join('/')}${queryPart ? `?${queryPart}` : ''}`;
   }
 
-  // Normalize legacy `/src/assets/` paths
-  if (trimmed.startsWith('/src/assets/')) {
-    return trimmed.replace('/src/assets/', '/assets/');
+  // Relative root paths
+  if (trimmed.startsWith('/')) {
+    return trimmed.includes(' ') ? trimmed.replace(/ /g, '%20') : trimmed;
   }
 
-  if (trimmed.includes(' ') && trimmed.startsWith('/')) {
-    trimmed = trimmed.replace(/ /g, '%20');
+  // Reject bare malformed non-URL strings without slash or image extension (e.g. "none", "bad_url")
+  const hasImageExt = /\.(avif|gif|jpe?g|png|svg|webp)(\?.*)?$/i.test(trimmed);
+  if (!trimmed.includes('/') && !hasImageExt) {
+    return '';
   }
 
-  return trimmed;
+  return trimmed.startsWith('/') || trimmed.includes('/')
+    ? `/${trimmed.replace(/^\/+/, '').replace(/ /g, '%20')}`
+    : (trimmed.includes(' ') ? trimmed.replace(/ /g, '%20') : trimmed);
 }
 
 /**
- * Resolves the exact primary image from any Product record.
- * Checks all possible database fields used across Supabase, LocalStorage and CMS:
- * 1. product.image
- * 2. product.images (first non-empty element or JSON array)
- * 3. product.imageUrl / product.image_url
- * 4. product.coverImage / product.cover_image
- * 5. product.main_image
- * 6. product.thumbnail
+ * Cleans and normalizes an image URL for UI display, returning a clean neutral SVG placeholder if missing.
  */
-export function resolveProductImage(product: any): string {
-  if (!product) return '';
-  if (typeof product === 'string') {
-    return normalizeProductImage(product);
-  }
+export function normalizeProductImage(image?: string | null | any, category?: string, name?: string): string {
+  const normalized = normalizeRawImagePath(image);
+  if (normalized) return normalized;
+  return getNeutralImagePlaceholder(category, name);
+}
 
-  // Gather all candidate image fields
-  const candidateImages: string[] = [];
+/**
+ * Collects all deduplicated legitimate candidate image URLs from a product record
+ * (primary -> gallery -> legacy aliases -> variant images -> paint shade images).
+ */
+export function getProductImageFallbacks(product: any): string[] {
+  if (!product || typeof product !== 'object') return [];
 
-  // 1. Direct primary image field
-  if (typeof product.image === 'string' && product.image.trim().length > 3) {
-    candidateImages.push(product.image.trim());
-  }
+  const rawCandidates: unknown[] = [];
 
-  // 2. Images array or stringified JSON array
-  if (Array.isArray(product.images) && product.images.length > 0) {
-    for (const img of product.images) {
-      if (typeof img === 'string' && img.trim().length > 3) {
-        candidateImages.push(img.trim());
-      }
-    }
+  if (product.image) rawCandidates.push(product.image);
+
+  if (Array.isArray(product.images)) {
+    rawCandidates.push(...product.images);
   } else if (typeof product.images === 'string' && product.images.trim().startsWith('[')) {
     try {
       const parsed = JSON.parse(product.images);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        for (const img of parsed) {
-          if (typeof img === 'string' && img.trim().length > 3) {
-            candidateImages.push(img.trim());
-          }
-        }
-      }
-    } catch (e) {}
+      if (Array.isArray(parsed)) rawCandidates.push(...parsed);
+    } catch {}
   }
 
-  // 3. Alternative database column variants
-  const candidateKeys = [
+  rawCandidates.push(
     product.imageUrl,
     product.image_url,
     product.coverImage,
@@ -254,35 +595,73 @@ export function resolveProductImage(product: any): string {
     product.main_image,
     product.thumbnail,
     product.photo
-  ];
+  );
 
-  for (const cand of candidateKeys) {
-    if (typeof cand === 'string' && cand.trim().length > 3) {
-      candidateImages.push(cand.trim());
+  // Legitimate product variant photos belonging to this product
+  const variantLists = [product.variantsList, product.variantsConfig?.variants];
+  for (const list of variantLists) {
+    if (Array.isArray(list)) {
+      for (const v of list) {
+        if (v && v.image) rawCandidates.push(v.image);
+      }
     }
   }
 
-  if (candidateImages.length === 0) {
-    return getCategoryFallbackImage(product.category, product.name);
-  }
-
-  // Priority 1: Check for explicit uploaded images (supabase.co, /uploads/, data:, blob:)
-  for (const img of candidateImages) {
-    if (img.includes('supabase.co') || img.includes('/uploads/') || img.startsWith('uploads/') || img.startsWith('data:') || img.startsWith('blob:')) {
-      return normalizeProductImage(img, product.category, product.name);
+  // Legitimate paint shade / shade-sheet images belonging to this product
+  rawCandidates.push(product.shadeSheetUrl, product.paintShadesConfig?.shadeSheetUrl);
+  const shadeLists = [product.shadesList, product.paintShadesConfig?.shades];
+  for (const list of shadeLists) {
+    if (Array.isArray(list)) {
+      for (const s of list) {
+        if (s && (s.referenceImage || s.image)) {
+          rawCandidates.push(s.referenceImage || s.image);
+        }
+      }
     }
   }
 
-  // Priority 2: Use the first non-empty valid image string
-  return normalizeProductImage(candidateImages[0], product.category, product.name);
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const cand of rawCandidates) {
+    const norm = normalizeRawImagePath(cand);
+    if (norm && !norm.startsWith('data:image/svg+xml') && !seen.has(norm)) {
+      seen.add(norm);
+      result.push(norm);
+    }
+  }
+
+  return result;
 }
 
 /**
- * Normalizes an array of product gallery images:
- * - Ensures primary image is included first
- * - Normalizes all paths
- * - Removes duplicates and empty strings
- * - Guarantees at least one valid image
+ * Resolves the best available primary image URL from a Product record, honoring strict priority:
+ * 1) Valid original product image -> 2) Existing local (/assets/, /uploads/) ->
+ * 3) Existing inline (/api/media/inline/, data:) -> 4) Legitimate gallery/variant/shade ->
+ * 5) Neutral SVG placeholder ONLY if all legitimate sources are missing or unusable.
+ */
+export function resolveProductImage(product: any): string {
+  if (!product) return NEUTRAL_IMAGE_PLACEHOLDER;
+  if (typeof product === 'string') {
+    const norm = normalizeRawImagePath(product);
+    if (!norm || isImageSourceUnusable(norm, 'product')) return NEUTRAL_IMAGE_PLACEHOLDER;
+    return norm;
+  }
+
+  const candidates = getProductImageFallbacks(product);
+  const workingCandidates = candidates.filter(url => !isImageSourceUnusable(url, 'product'));
+
+  if (workingCandidates.length === 0) {
+    return getNeutralImagePlaceholder(product.category, product.name);
+  }
+
+  // Primary candidate (workingCandidates[0]) is already valid & neither failed nor quota-blocked
+  return workingCandidates[0];
+}
+
+/**
+ * Normalizes an array of product gallery images for UI display,
+ * automatically filtering out empty/failed/quota-blocked URLs so valid alternates move first.
  */
 export function normalizeProductImages(
   images?: (string | null | undefined)[],
@@ -291,66 +670,191 @@ export function normalizeProductImages(
   name?: string
 ): string[] {
   const result: string[] = [];
-  const primary = normalizeProductImage(primaryImage, category, name);
+  const primary = normalizeRawImagePath(primaryImage);
 
-  if (primary) {
+  if (primary && !primary.startsWith('data:image/svg+xml') && !isImageSourceUnusable(primary, 'product')) {
     result.push(primary);
   }
 
   if (Array.isArray(images)) {
-    images.forEach(img => {
-      if (img && typeof img === 'string') {
-        const norm = normalizeProductImage(img, category, name);
-        if (norm && !result.includes(norm)) {
-          result.push(norm);
-        }
+    for (const img of images) {
+      const norm = normalizeRawImagePath(img);
+      if (
+        norm &&
+        !norm.startsWith('data:image/svg+xml') &&
+        !isImageSourceUnusable(norm, 'product') &&
+        !result.includes(norm)
+      ) {
+        result.push(norm);
       }
-    });
+    }
   }
 
   if (result.length === 0) {
-    result.push(getCategoryFallbackImage(category, name));
+    result.push(getNeutralImagePlaceholder(category, name));
   }
 
   return result;
 }
 
 /**
- * Safe Image error event handler:
- * - If the broken image was trying to load `/src/assets/images/`, reroutes to `/assets/images/`
- * - Otherwise gracefully falls back to category-smart fallback
- * - Prevents infinite recursion loops
+ * Resilient multi-step image error handler:
+ * 1. Marks the failed URL in session memory (prevents repeat spam across renders)
+ * 2. Probes Supabase Storage HEAD on .supabase.co/storage/ errors to detect HTTP 402 quota exhaustion
+ * 3. Clears failing <source> elements inside a parent <picture> so <img> fallback actually displays
+ * 4. Resets attempt tracking cleanly when React reuses an <img> DOM node with a new src
+ * 5. Cycles through unattempted legitimate candidateUrls (and single `/uploads/` -> Supabase fallback if non-blocked)
+ * 6. Terminates cleanly at neutral SVG placeholder with zero infinite loops
  */
 export function handleImageError(
   e: React.SyntheticEvent<HTMLImageElement, Event>,
   category?: string,
-  name?: string
+  name?: string,
+  candidateUrls?: string[],
+  scope: ImageSubsystem = 'global'
 ): void {
   const target = e.currentTarget;
-  // Detach initial onerror to prevent infinite loops
-  target.onerror = null;
+  const rawAttrSrc = target.getAttribute('src') || '';
+  const currentSrc = rawAttrSrc || target.src || '';
+  const canonicalCurrent = canonicalizeUrlForCompare(currentSrc);
 
-  if (target.src.includes('/src/assets/')) {
-    target.src = target.src.replace('/src/assets/', '/assets/');
+  // Never retry placeholder SVGs
+  if (currentSrc.startsWith('data:image/svg+xml')) {
+    target.onerror = null;
     return;
   }
 
-  // If a local /uploads/ URL fails (e.g. on live Hostinger static host), attempt loading directly from Supabase Storage
-  if (target.src.includes('/uploads/') && !target.src.includes('supabase.co')) {
-    const filename = target.src.split('/uploads/').pop()?.split('?')[0];
-    if (filename) {
-      target.onerror = () => {
-        target.onerror = null;
-        target.src = getCategoryFallbackImage(category, name);
-      };
-      target.src = `https://hdbqzhyaluwbktogbfvu.supabase.co/storage/v1/object/public/product-media/uploads/${encodeURIComponent(decodeURIComponent(filename))}`;
-      return;
+  const effectiveScope: ImageSubsystem =
+    scope !== 'global'
+      ? scope
+      : Array.isArray(candidateUrls) && candidateUrls.some(isShowroomLocalImage)
+      ? category === 'Hero'
+        ? 'hero'
+        : category === 'Brand'
+        ? 'brand'
+        : 'category'
+      : 'global';
+
+  // Disable failing <source> siblings inside <picture> so the fallback <img> takes effect immediately
+  const parentEl = target.parentElement;
+  if (parentEl && parentEl.tagName === 'PICTURE') {
+    const sources = parentEl.querySelectorAll('source');
+    sources.forEach((sourceEl) => {
+      const srcSetVal = sourceEl.getAttribute('srcset') || '';
+      if (srcSetVal) {
+        markImageUrlFailed(srcSetVal, effectiveScope);
+        if (isSupabaseStorageUrl(srcSetVal)) {
+          void probeSupabaseStorageStatus(srcSetVal);
+        }
+      }
+      sourceEl.removeAttribute('srcset');
+      sourceEl.setAttribute('media', 'not all');
+    });
+  }
+
+  // If React recycled this DOM <img> node for a new primary src, reset attempted list cleanly
+  const lastFallbackAssigned = target.dataset.fallbackAssignedSrc || '';
+  const canonicalLastAssigned = canonicalizeUrlForCompare(lastFallbackAssigned);
+  const canonicalTargetSrc = canonicalizeUrlForCompare(target.src);
+  const isReactSwappedSrc = Boolean(
+    canonicalLastAssigned &&
+    canonicalCurrent &&
+    canonicalCurrent !== canonicalLastAssigned &&
+    canonicalTargetSrc !== canonicalLastAssigned
+  );
+
+  let attempted: string[] = [];
+  if (!isReactSwappedSrc) {
+    try {
+      if (target.dataset.attemptedUrls) {
+        const parsed = JSON.parse(target.dataset.attemptedUrls);
+        if (Array.isArray(parsed)) attempted = parsed;
+      }
+    } catch {}
+  } else {
+    delete target.dataset.fallbackAssignedSrc;
+    delete target.dataset.attemptedUrls;
+  }
+
+  markImageUrlFailed(currentSrc, effectiveScope);
+  if (target.src && target.src !== currentSrc) {
+    markImageUrlFailed(target.src, effectiveScope);
+  }
+
+  // If `/api/media/inline/` fails (e.g., static hosting without Node /api routes), avoid retrying inline routes in session
+  if (isInlineMediaUrl(currentSrc)) {
+    const until = Date.now() + 180_000;
+    if (until > inlineApiUnavailableUntil) {
+      inlineApiUnavailableUntil = until;
+      writeSessionTimestamp(INLINE_API_UNAVAILABLE_SESSION_KEY, until);
     }
   }
 
-  const fallback = getCategoryFallbackImage(category, name);
-  if (target.src !== fallback) {
-    target.src = fallback;
+  // Detect Supabase Storage 402 quota exhaustion via deduplicated lightweight probe + failure counter
+  const currentIsSupabase = isSupabaseStorageUrl(currentSrc);
+  if (currentIsSupabase) {
+    failedSupabaseStorageUrls.add(currentSrc);
+    void probeSupabaseStorageStatus(currentSrc);
+    if (failedSupabaseStorageUrls.size >= 3) {
+      markSupabaseStorageBlocked(60_000);
+    }
   }
-}
 
+  const addAttempted = (val: string) => {
+    if (val && !attempted.includes(val)) attempted.push(val);
+    const canon = canonicalizeUrlForCompare(val);
+    if (canon && !attempted.includes(canon)) attempted.push(canon);
+  };
+  addAttempted(currentSrc);
+  if (target.src) addAttempted(target.src);
+
+  const tryAssign = (candidate?: string): boolean => {
+    const norm = normalizeRawImagePath(candidate);
+    if (!norm || norm.startsWith('data:image/svg+xml')) return false;
+    const canonNorm = canonicalizeUrlForCompare(norm);
+    if (attempted.includes(norm) || (canonNorm && attempted.includes(canonNorm))) return false;
+    if (isImageUrlFailed(norm, effectiveScope)) return false;
+    if ((isSupabaseStorageBlocked() || currentIsSupabase) && isSupabaseStorageUrl(norm)) {
+      return false;
+    }
+
+    addAttempted(norm);
+    target.dataset.attemptedUrls = JSON.stringify(attempted);
+    target.dataset.fallbackAssignedSrc = norm;
+    target.src = norm;
+    return true;
+  };
+
+  // Step 1: Fix legacy `/src/assets/` path
+  if (currentSrc.includes('/src/assets/')) {
+    const fixed = currentSrc.replace('/src/assets/', '/assets/');
+    if (tryAssign(fixed)) return;
+  }
+
+  // Step 2: Try supplied candidate alternate/gallery URLs
+  if (Array.isArray(candidateUrls) && candidateUrls.length > 0) {
+    for (const cand of candidateUrls) {
+      if (tryAssign(cand)) return;
+    }
+  }
+
+  // Step 3: If a local `/uploads/` image 404s (e.g. static host without `/uploads` folder), try Supabase Storage ONCE unless quota-blocked
+  if (
+    currentSrc.includes('/uploads/') &&
+    !currentSrc.includes('supabase.co') &&
+    !isSupabaseStorageBlocked()
+  ) {
+    const filename = currentSrc.split('/uploads/').pop()?.split('?')[0];
+    if (filename) {
+      const supaUrl = `${SUPABASE_STORAGE_PUBLIC_PREFIX}/product-media/uploads/${encodeURIComponent(safeDecodeURIComponent(filename))}`;
+      if (tryAssign(supaUrl)) return;
+    }
+  }
+
+  // Step 4: Terminal neutral placeholder (never loops)
+  const placeholder = getNeutralImagePlaceholder(category, name);
+  target.dataset.attemptedUrls = JSON.stringify(attempted);
+  target.dataset.fallbackAssignedSrc = placeholder;
+  target.onerror = null;
+  target.src = placeholder;
+}

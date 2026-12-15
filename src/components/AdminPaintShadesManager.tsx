@@ -15,6 +15,7 @@ import {
   getColorFamily
 } from '../utils/paintShadeUtils';
 import { uploadMediaToSupabase } from '../services/supabaseService';
+import { normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface AdminPaintShadesManagerProps {
   shadesConfig?: PaintShadesConfig;
@@ -61,6 +62,7 @@ export const AdminPaintShadesManager: React.FC<AdminPaintShadesManagerProps> = (
   const [pickerZoom, setPickerZoom] = useState<number>(1);
   const [hoverColor, setHoverColor] = useState<string | null>(null);
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
+  const [failedShadeImgMap, setFailedShadeImgMap] = useState<Record<string, boolean>>({});
 
   const sheetImgRef = useRef<HTMLImageElement | null>(null);
   const shadeNameInputRef = useRef<HTMLInputElement | null>(null);
@@ -751,7 +753,9 @@ export const AdminPaintShadesManager: React.FC<AdminPaintShadesManagerProps> = (
                 {filteredList.map((shade, idx) => {
                   const actualIdx = list.findIndex(s => s.id === shade.id);
                   const isAvailable = shade.isActive !== false;
-                  const shadeImg = shade.referenceImage || shade.image;
+                  const shadeImg = normalizeRawImagePath(shade.referenceImage || shade.image);
+                  const shadeImgKey = `${shade.id}:${shadeImg}`;
+                  const showShadeImg = Boolean(shadeImg && !failedShadeImgMap[shadeImgKey]);
 
                   return (
                     <div
@@ -770,11 +774,14 @@ export const AdminPaintShadesManager: React.FC<AdminPaintShadesManagerProps> = (
                             onClick={() => currentShadeSheet && openVisualPickerForShade(shade)}
                             title={currentShadeSheet ? "Click to re-sample color from Shade Sheet" : undefined}
                           >
-                            {shadeImg ? (
+                            {showShadeImg ? (
                               <img
                                 src={shadeImg}
                                 alt={shade.name}
                                 referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setFailedShadeImgMap((prev) => ({ ...prev, [shadeImgKey]: true }))
+                                }
                                 className="w-full h-full object-cover"
                               />
                             ) : (
@@ -1008,10 +1015,11 @@ export const AdminPaintShadesManager: React.FC<AdminPaintShadesManagerProps> = (
                 <div className="relative inline-block" style={{ transform: `scale(${pickerZoom})`, transformOrigin: 'center center', transition: 'transform 0.15s ease-out' }}>
                   <img
                     ref={sheetImgRef}
-                    src={currentShadeSheet || undefined}
+                    src={normalizeRawImagePath(currentShadeSheet) || undefined}
                     alt="Manufacturer Shade Sheet"
                     crossOrigin="anonymous"
                     referrerPolicy="no-referrer"
+                    onError={(e) => handleImageError(e, 'Paints & Chemicals', 'Shade Sheet')}
                     onClick={handleImageClick}
                     onMouseMove={handleImageMouseMove}
                     onMouseLeave={() => { setHoverColor(null); setHoverPos(null); }}
@@ -1249,9 +1257,10 @@ export const AdminPaintShadesManager: React.FC<AdminPaintShadesManagerProps> = (
 
             <div className="p-4 overflow-auto flex-1 flex items-center justify-center bg-slate-950">
               <img
-                src={currentShadeSheet || undefined}
+                src={normalizeRawImagePath(currentShadeSheet) || undefined}
                 alt="Manufacturer Shade Sheet Reference"
                 referrerPolicy="no-referrer"
+                onError={(e) => handleImageError(e, 'Paints & Chemicals', 'Shade Sheet')}
                 className="max-w-full max-h-[70vh] object-contain rounded-xl border border-slate-800 shadow-2xl"
               />
             </div>

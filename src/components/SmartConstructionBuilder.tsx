@@ -40,6 +40,7 @@ import {
   BusinessConfig 
 } from '../types';
 import { defaultFittingBuilderConfig } from '../data/defaultFittingBuilderData';
+import { normalizeProductImage, normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface SmartConstructionBuilderProps {
   config?: FittingBuilderConfig;
@@ -377,8 +378,8 @@ export const SmartConstructionBuilder: React.FC<SmartConstructionBuilderProps> =
           price: item.unitPrice ? String(item.unitPrice) : '0',
           category: item.categoryName || 'Plumbing',
           categoryId: item.categoryId || 'fittings',
-          images: item.image ? [item.image] : ['https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&q=80&w=400'],
-          image: item.image || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&q=80&w=400',
+          images: normalizeRawImagePath(item.image) ? [normalizeRawImagePath(item.image)] : [],
+          image: normalizeRawImagePath(item.image) || '',
           description: `${item.material || 'Standard'} ${item.sizeLabel} Fitting`,
           brand: item.brand || 'Zafar Sarwar Traders',
           features: [item.sizeLabel, item.material || 'Plumbing Grade', item.unit || 'Piece']
@@ -404,8 +405,8 @@ export const SmartConstructionBuilder: React.FC<SmartConstructionBuilderProps> =
           price: item.unitPrice ? String(item.unitPrice) : '0',
           category: item.categoryName || 'Plumbing',
           categoryId: item.categoryId || 'fittings',
-          images: item.image ? [item.image] : ['https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&q=80&w=400'],
-          image: item.image || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&q=80&w=400',
+          images: normalizeRawImagePath(item.image) ? [normalizeRawImagePath(item.image)] : [],
+          image: normalizeRawImagePath(item.image) || '',
           description: `${item.material || 'Standard'} ${item.sizeLabel} Fitting`,
           brand: item.brand || 'Zafar Sarwar Traders',
           features: [item.sizeLabel, item.material || 'Plumbing Grade', item.unit || 'Piece']
@@ -902,8 +903,10 @@ export const SmartConstructionBuilder: React.FC<SmartConstructionBuilderProps> =
                       {item.image && (
                         <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 shrink-0">
                           <img
-                            src={item.image}
+                            src={normalizeProductImage(item.image, item.brand || 'Plumbing', item.name)}
                             alt={item.name}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImageError(e, item.brand || 'Plumbing', item.name)}
                             className="w-full h-full object-cover"
                             loading="lazy"
                           />

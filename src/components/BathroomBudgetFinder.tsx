@@ -27,6 +27,7 @@ import {
   formatPricePKR, 
   buildBudgetMessageForWhatsApp 
 } from '../utils/bathroomBudgetEngine';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 interface BathroomBudgetFinderProps {
   products: Product[];
@@ -339,10 +340,12 @@ export const BathroomBudgetFinder: React.FC<BathroomBudgetFinderProps> = ({
                   className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-slate-700 transition-all flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    {item.product?.image ? (
+                    {item.product ? (
                       <img 
-                        src={item.product.image} 
+                        src={resolveProductImage(item.product)} 
                         alt={item.product.name} 
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleImageError(e, item.product?.category, item.product?.name, item.product ? getProductImageFallbacks(item.product) : undefined)}
                         className="w-10 h-10 rounded-lg object-cover bg-slate-950 border border-slate-800 shrink-0" 
                       />
                     ) : (

@@ -4256,20 +4256,139 @@
     }
   },
   "zst_analytics_v2": {
-    "totalPageViews": 3,
-    "totalWebsiteClicks": 4,
+    "totalPageViews": 156,
+    "totalWebsiteClicks": 5,
     "totalProductClicks": 0,
-    "uniqueVisitors": 1,
+    "uniqueVisitors": 20,
     "uniqueVisitorMap": {
       "v_mwd6u0zd_14qdqp": {
         "firstSeen": 1794630764775,
-        "lastSeen": 1794633660707,
+        "lastSeen": 1795346556654,
         "date": "2026-11-14"
+      },
+      "v_mwszfdy7_b2mi26": {
+        "firstSeen": 1795421202284,
+        "lastSeen": 1795421252285,
+        "date": "2026-11-23"
+      },
+      "v_mwszhfw0_y8p3dq": {
+        "firstSeen": 1795421298143,
+        "lastSeen": 1795421348105,
+        "date": "2026-11-23"
+      },
+      "v_mwszio0x_sglmww": {
+        "firstSeen": 1795421355356,
+        "lastSeen": 1795421405313,
+        "date": "2026-11-23"
+      },
+      "v_mwszjy7c_xys5i9": {
+        "firstSeen": 1795421415166,
+        "lastSeen": 1795421415188,
+        "date": "2026-11-23"
+      },
+      "v_mwszlzcc_9j4xiy": {
+        "firstSeen": 1795421509953,
+        "lastSeen": 1795421514351,
+        "date": "2026-11-23"
+      },
+      "v_mwszms4n_rkchka": {
+        "firstSeen": 1795421547264,
+        "lastSeen": 1795421547354,
+        "date": "2026-11-23"
+      },
+      "v_mwsznqg9_9dejfu": {
+        "firstSeen": 1795421591874,
+        "lastSeen": 1795421591988,
+        "date": "2026-11-23"
+      },
+      "v_mwszpvgq_ji9f1u": {
+        "firstSeen": 1795421691551,
+        "lastSeen": 1795421738363,
+        "date": "2026-11-23"
+      },
+      "v_mwszv6lm_rs9m4p": {
+        "firstSeen": 1795421939274,
+        "lastSeen": 1795422139258,
+        "date": "2026-11-23"
+      },
+      "v_mwszwjxs_2rf7nv": {
+        "firstSeen": 1795422003332,
+        "lastSeen": 1795422128237,
+        "date": "2026-11-23"
+      },
+      "v_mwszxhpe_qp49d2": {
+        "firstSeen": 1795422046965,
+        "lastSeen": 1795422097064,
+        "date": "2026-11-23"
+      },
+      "v_mwszyog7_c4zeao": {
+        "firstSeen": 1795422102373,
+        "lastSeen": 1795422102465,
+        "date": "2026-11-23"
+      },
+      "v_mwszzev5_j122ja": {
+        "firstSeen": 1795422136583,
+        "lastSeen": 1795422171035,
+        "date": "2026-11-23"
+      },
+      "v_mwt0007d_glj65c": {
+        "firstSeen": 1795422164249,
+        "lastSeen": 1795422180655,
+        "date": "2026-11-23"
+      },
+      "v_mwt00wtu_k73mq6": {
+        "firstSeen": 1795422206532,
+        "lastSeen": 1795422209216,
+        "date": "2026-11-23"
+      },
+      "v_mwt0bnjf_641as2": {
+        "firstSeen": 1795422707768,
+        "lastSeen": 1795422756436,
+        "date": "2026-11-23"
+      },
+      "v_mwt0e3s7_3vi180": {
+        "firstSeen": 1795422822077,
+        "lastSeen": 1795422822540,
+        "date": "2026-11-23"
+      },
+      "v_mwt0hqsi_foz8s5": {
+        "firstSeen": 1795422991879,
+        "lastSeen": 1795423042333,
+        "date": "2026-11-23"
+      },
+      "v_mwt0l1hf_2ih78d": {
+        "firstSeen": 1795423145685,
+        "lastSeen": 1795423296376,
+        "date": "2026-11-23"
       }
     },
     "dailyVisitorMap": {
       "2026-11-14": [
         "v_mwd6u0zd_14qdqp"
+      ],
+      "2026-11-22": [
+        "v_mwd6u0zd_14qdqp"
+      ],
+      "2026-11-23": [
+        "v_mwszfdy7_b2mi26",
+        "v_mwszhfw0_y8p3dq",
+        "v_mwszio0x_sglmww",
+        "v_mwszjy7c_xys5i9",
+        "v_mwszlzcc_9j4xiy",
+        "v_mwszms4n_rkchka",
+        "v_mwsznqg9_9dejfu",
+        "v_mwszpvgq_ji9f1u",
+        "v_mwszv6lm_rs9m4p",
+        "v_mwszwjxs_2rf7nv",
+        "v_mwszxhpe_qp49d2",
+        "v_mwszyog7_c4zeao",
+        "v_mwszzev5_j122ja",
+        "v_mwt0007d_glj65c",
+        "v_mwt00wtu_k73mq6",
+        "v_mwt0bnjf_641as2",
+        "v_mwt0e3s7_3vi180",
+        "v_mwt0hqsi_foz8s5",
+        "v_mwt0l1hf_2ih78d"
       ]
     },
     "pageViews": [
@@ -4302,9 +4421,1546 @@
         "device": "Desktop",
         "browser": "Chrome",
         "source": "Direct"
+      },
+      {
+        "id": "pv-1795421202284-ot56",
+        "visitorId": "v_mwszfdy7_b2mi26",
+        "path": "/",
+        "timestamp": 1795421202284,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421202286-tteg",
+        "visitorId": "v_mwszfdy7_b2mi26",
+        "path": "/",
+        "timestamp": 1795421202286,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421202360-hov1",
+        "visitorId": "v_mwszfdy7_b2mi26",
+        "path": "/",
+        "timestamp": 1795421202360,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421298143-obbp",
+        "visitorId": "v_mwszhfw0_y8p3dq",
+        "path": "/",
+        "timestamp": 1795421298143,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421298177-v41g",
+        "visitorId": "v_mwszhfw0_y8p3dq",
+        "path": "/",
+        "timestamp": 1795421298177,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421298278-d45k",
+        "visitorId": "v_mwszhfw0_y8p3dq",
+        "path": "/",
+        "timestamp": 1795421298278,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421355356-ovs9",
+        "visitorId": "v_mwszio0x_sglmww",
+        "path": "/",
+        "timestamp": 1795421355356,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421355357-5ior",
+        "visitorId": "v_mwszio0x_sglmww",
+        "path": "/",
+        "timestamp": 1795421355357,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421355370-jfda",
+        "visitorId": "v_mwszio0x_sglmww",
+        "path": "/",
+        "timestamp": 1795421355370,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421415166-tv4j",
+        "visitorId": "v_mwszjy7c_xys5i9",
+        "path": "/categories",
+        "timestamp": 1795421415166,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421415167-bt7n",
+        "visitorId": "v_mwszjy7c_xys5i9",
+        "path": "/categories",
+        "timestamp": 1795421415167,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421415188-v0iz",
+        "visitorId": "v_mwszjy7c_xys5i9",
+        "path": "/categories",
+        "timestamp": 1795421415188,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421509953-ijcz",
+        "visitorId": "v_mwszlzcc_9j4xiy",
+        "path": "/",
+        "timestamp": 1795421509953,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421510029-apj1",
+        "visitorId": "v_mwszlzcc_9j4xiy",
+        "path": "/",
+        "timestamp": 1795421510029,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421510077-s2h8",
+        "visitorId": "v_mwszlzcc_9j4xiy",
+        "path": "/",
+        "timestamp": 1795421510077,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421514329-upk5",
+        "visitorId": "v_mwszlzcc_9j4xiy",
+        "path": "/store",
+        "timestamp": 1795421514329,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421514333-6sq0",
+        "visitorId": "v_mwszlzcc_9j4xiy",
+        "path": "/store",
+        "timestamp": 1795421514333,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421514351-w90c",
+        "visitorId": "v_mwszlzcc_9j4xiy",
+        "path": "/store",
+        "timestamp": 1795421514351,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421547264-5ez6",
+        "visitorId": "v_mwszms4n_rkchka",
+        "path": "/",
+        "timestamp": 1795421547264,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421547267-brgg",
+        "visitorId": "v_mwszms4n_rkchka",
+        "path": "/",
+        "timestamp": 1795421547267,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421547354-njrv",
+        "visitorId": "v_mwszms4n_rkchka",
+        "path": "/",
+        "timestamp": 1795421547354,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421591874-lkfs",
+        "visitorId": "v_mwsznqg9_9dejfu",
+        "path": "/",
+        "timestamp": 1795421591874,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421591876-mqbp",
+        "visitorId": "v_mwsznqg9_9dejfu",
+        "path": "/",
+        "timestamp": 1795421591876,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421591988-f2pf",
+        "visitorId": "v_mwsznqg9_9dejfu",
+        "path": "/",
+        "timestamp": 1795421591988,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421691551-zlln",
+        "visitorId": "v_mwszpvgq_ji9f1u",
+        "path": "/",
+        "timestamp": 1795421691551,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421691564-j8iv",
+        "visitorId": "v_mwszpvgq_ji9f1u",
+        "path": "/",
+        "timestamp": 1795421691564,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421691637-3bya",
+        "visitorId": "v_mwszpvgq_ji9f1u",
+        "path": "/",
+        "timestamp": 1795421691637,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421939274-fdcs",
+        "visitorId": "v_mwszv6lm_rs9m4p",
+        "path": "/",
+        "timestamp": 1795421939274,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421939287-7u58",
+        "visitorId": "v_mwszv6lm_rs9m4p",
+        "path": "/",
+        "timestamp": 1795421939287,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795421939367-xma0",
+        "visitorId": "v_mwszv6lm_rs9m4p",
+        "path": "/",
+        "timestamp": 1795421939367,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422003332-3779",
+        "visitorId": "v_mwszwjxs_2rf7nv",
+        "path": "/",
+        "timestamp": 1795422003332,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422003333-al3h",
+        "visitorId": "v_mwszwjxs_2rf7nv",
+        "path": "/",
+        "timestamp": 1795422003333,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422003374-2ysw",
+        "visitorId": "v_mwszwjxs_2rf7nv",
+        "path": "/",
+        "timestamp": 1795422003374,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422046965-hqvp",
+        "visitorId": "v_mwszxhpe_qp49d2",
+        "path": "/",
+        "timestamp": 1795422046965,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422047038-tq1u",
+        "visitorId": "v_mwszxhpe_qp49d2",
+        "path": "/",
+        "timestamp": 1795422047038,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422047069-jacb",
+        "visitorId": "v_mwszxhpe_qp49d2",
+        "path": "/",
+        "timestamp": 1795422047069,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422102373-q7fn",
+        "visitorId": "v_mwszyog7_c4zeao",
+        "path": "/",
+        "timestamp": 1795422102373,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422102446-n6fn",
+        "visitorId": "v_mwszyog7_c4zeao",
+        "path": "/",
+        "timestamp": 1795422102446,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422102465-jr47",
+        "visitorId": "v_mwszyog7_c4zeao",
+        "path": "/",
+        "timestamp": 1795422102465,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422136583-b2f5",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/categories",
+        "timestamp": 1795422136583,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422136633-1z1l",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/categories",
+        "timestamp": 1795422136633,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422136647-a7ri",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/categories",
+        "timestamp": 1795422136647,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422143164-e7v2",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/brands",
+        "timestamp": 1795422143164,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422143231-ynri",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/brands",
+        "timestamp": 1795422143231,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422143238-9wxp",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/brands",
+        "timestamp": 1795422143238,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422149632-jz6j",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/store",
+        "timestamp": 1795422149632,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422149670-ievl",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/store",
+        "timestamp": 1795422149670,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422149672-dddy",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/store",
+        "timestamp": 1795422149672,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422164249-85w1",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/categories",
+        "timestamp": 1795422164249,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422164261-nf4s",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/categories",
+        "timestamp": 1795422164261,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422164267-w61x",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/categories",
+        "timestamp": 1795422164267,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422169096-i1v9",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/brands",
+        "timestamp": 1795422169096,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422169116-gzh6",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/brands",
+        "timestamp": 1795422169116,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422169119-tslv",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/brands",
+        "timestamp": 1795422169119,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422170963-jmsm",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/category/toilets",
+        "timestamp": 1795422170963,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422170973-jpcq",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/category/toilets",
+        "timestamp": 1795422170973,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422171035-gidx",
+        "visitorId": "v_mwszzev5_j122ja",
+        "path": "/category/toilets",
+        "timestamp": 1795422171035,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422173643-mrxo",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/store",
+        "timestamp": 1795422173643,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422173655-wpwt",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/store",
+        "timestamp": 1795422173655,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422173656-ccl1",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/store",
+        "timestamp": 1795422173656,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422180638-jbr7",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/category/toilets",
+        "timestamp": 1795422180638,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422180647-v4z2",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/category/toilets",
+        "timestamp": 1795422180647,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422180655-ikug",
+        "visitorId": "v_mwt0007d_glj65c",
+        "path": "/category/toilets",
+        "timestamp": 1795422180655,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422206532-r34l",
+        "visitorId": "v_mwt00wtu_k73mq6",
+        "path": "/category/toilets",
+        "timestamp": 1795422206532,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422206545-13al",
+        "visitorId": "v_mwt00wtu_k73mq6",
+        "path": "/category/toilets",
+        "timestamp": 1795422206545,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422206562-9a7r",
+        "visitorId": "v_mwt00wtu_k73mq6",
+        "path": "/category/toilets",
+        "timestamp": 1795422206562,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422209214-0r1a",
+        "visitorId": "v_mwt00wtu_k73mq6",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795422209214,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422209215-725z",
+        "visitorId": "v_mwt00wtu_k73mq6",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795422209215,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422209216-1fye",
+        "visitorId": "v_mwt00wtu_k73mq6",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795422209216,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422707768-8hbs",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422707768,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422707771-mgmi",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422707771,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422707790-v3rm",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422707790,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422730330-rbk8",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422730330,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422730349-81cz",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422730349,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422730365-ctub",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422730365,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422731835-3xl2",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/categories",
+        "timestamp": 1795422731835,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422731839-v54u",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/categories",
+        "timestamp": 1795422731839,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422731848-f4b3",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/categories",
+        "timestamp": 1795422731848,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422734987-w101",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/brands",
+        "timestamp": 1795422734987,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422734991-cm92",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/brands",
+        "timestamp": 1795422734991,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422735002-wlj7",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/brands",
+        "timestamp": 1795422735002,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422738595-7tou",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/store",
+        "timestamp": 1795422738595,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422738602-s1uw",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/store",
+        "timestamp": 1795422738602,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422738634-ps0q",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/store",
+        "timestamp": 1795422738634,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422742237-cadx",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/category/toilets",
+        "timestamp": 1795422742237,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422742240-z96g",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/category/toilets",
+        "timestamp": 1795422742240,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422742249-mslf",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/category/toilets",
+        "timestamp": 1795422742249,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422745703-0sxs",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795422745703,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422745707-96qb",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795422745707,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422745738-3a7t",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795422745738,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422749442-7efl",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795422749442,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422749447-5sgw",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795422749447,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422749465-bsfc",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795422749465,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422756369-sukl",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422756369,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422756372-8evu",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422756372,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422756436-z5hx",
+        "visitorId": "v_mwt0bnjf_641as2",
+        "path": "/",
+        "timestamp": 1795422756436,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422822077-vrme",
+        "visitorId": "v_mwt0e3s7_3vi180",
+        "path": "/",
+        "timestamp": 1795422822077,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422822085-7ypc",
+        "visitorId": "v_mwt0e3s7_3vi180",
+        "path": "/",
+        "timestamp": 1795422822085,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422822540-hm7k",
+        "visitorId": "v_mwt0e3s7_3vi180",
+        "path": "/",
+        "timestamp": 1795422822540,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422991879-zl1v",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795422991879,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422991881-ydgk",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795422991881,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795422991961-pg29",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795422991961,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423015820-089p",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795423015820,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423015842-6ho3",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795423015842,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423015859-hvqf",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795423015859,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423017113-k3vq",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/categories",
+        "timestamp": 1795423017113,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423017121-cqml",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/categories",
+        "timestamp": 1795423017121,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423017141-mpxm",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/categories",
+        "timestamp": 1795423017141,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423020772-ukoy",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/brands",
+        "timestamp": 1795423020772,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423020778-bfjy",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/brands",
+        "timestamp": 1795423020778,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423020786-nwjx",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/brands",
+        "timestamp": 1795423020786,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423024170-rflw",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/store",
+        "timestamp": 1795423024170,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423024173-612u",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/store",
+        "timestamp": 1795423024173,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423024184-p9k9",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/store",
+        "timestamp": 1795423024184,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423027777-7oa8",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/category/toilets",
+        "timestamp": 1795423027777,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423027785-eggv",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/category/toilets",
+        "timestamp": 1795423027785,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423027791-6fa6",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/category/toilets",
+        "timestamp": 1795423027791,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423031457-xqf8",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795423031457,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423031458-d333",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795423031458,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423031475-lz63",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795423031475,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423034978-gghh",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795423034978,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423035029-zgfl",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795423035029,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423035048-crem",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795423035048,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423042249-aq02",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795423042249,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423042253-rshe",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795423042253,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423042333-po4l",
+        "visitorId": "v_mwt0hqsi_foz8s5",
+        "path": "/",
+        "timestamp": 1795423042333,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423145685-nwo0",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423145685,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423145687-cmd3",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423145687,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423145774-gvhd",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423145774,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423197414-ucro",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423197414,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423197416-tc78",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423197416,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423197460-3h5b",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423197460,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423228455-z4l5",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/categories",
+        "timestamp": 1795423228455,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423228462-nk82",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/categories",
+        "timestamp": 1795423228462,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423228477-bka0",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/categories",
+        "timestamp": 1795423228477,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423234040-cvkw",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/brands",
+        "timestamp": 1795423234040,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423234041-oiz4",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/brands",
+        "timestamp": 1795423234041,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423234046-9w62",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/brands",
+        "timestamp": 1795423234046,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423238789-p8ds",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/store",
+        "timestamp": 1795423238789,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423238798-pt6e",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/store",
+        "timestamp": 1795423238798,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423238800-fxjt",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/store",
+        "timestamp": 1795423238800,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423254949-eq12",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/category/toilets",
+        "timestamp": 1795423254949,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423254966-xgc5",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/category/toilets",
+        "timestamp": 1795423254966,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423254973-m3dz",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/category/toilets",
+        "timestamp": 1795423254973,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423258500-ixa0",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795423258500,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423258508-e4up",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795423258508,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423258511-b9xv",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/category/designer-faucets",
+        "timestamp": 1795423258511,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423261991-2k6j",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795423261991,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423261997-ww6u",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795423261997,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423262003-4dly",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/product/mark-royal-fluted-white-pedestal-basin",
+        "timestamp": 1795423262003,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423271373-7r34",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423271373,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423271379-g5oa",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423271379,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
+      },
+      {
+        "id": "pv-1795423271454-3mde",
+        "visitorId": "v_mwt0l1hf_2ih78d",
+        "path": "/",
+        "timestamp": 1795423271454,
+        "date": "2026-11-23",
+        "device": "Desktop",
+        "browser": "Chrome",
+        "source": "Direct"
       }
     ],
-    "productViews": {},
+    "productViews": {
+      "prod-1793191678698": {
+        "id": "prod-1793191678698",
+        "name": "Mark Royal Fluted White Pedestal Basin",
+        "views": 1,
+        "clicks": 0
+      }
+    },
     "searchKeywords": {},
     "categoryClicks": {},
     "actions": {
@@ -4315,71 +5971,232 @@
     },
     "deviceCounts": {
       "Mobile": 0,
-      "Desktop": 3,
+      "Desktop": 156,
       "Tablet": 0
     },
     "browserCounts": {
-      "Chrome": 3,
+      "Chrome": 156,
       "Safari": 0,
       "Edge": 0,
       "Firefox": 0,
       "Other": 0
     },
     "sourceCounts": {
-      "Direct": 3,
+      "Direct": 156,
       "Google Search": 0,
       "WhatsApp / Referral": 0,
       "Social Media": 0
     },
     "recentEvents": [
       {
-        "id": "ev-1794633660707-i8ne",
-        "type": "page_click",
-        "label": "/",
-        "details": "Desktop • Chrome",
-        "timestamp": "2026-11-14T05:21:00.707Z"
-      },
-      {
-        "id": "ev-1794633655750-ahjt",
-        "type": "page_click",
-        "label": "/",
-        "details": "Desktop • Chrome",
-        "timestamp": "2026-11-14T05:20:55.750Z"
-      },
-      {
-        "id": "ev-1794633648254-2qax",
-        "type": "page_click",
-        "label": "/",
-        "details": "Desktop • Chrome",
-        "timestamp": "2026-11-14T05:20:48.254Z"
-      },
-      {
-        "id": "ev-1794633642573-5yyf",
-        "type": "page_click",
-        "label": "/",
-        "details": "Desktop • Chrome",
-        "timestamp": "2026-11-14T05:20:42.573Z"
-      },
-      {
-        "id": "ev-1794630764789-r0nq",
+        "id": "ev-1795423271454-b4ww",
         "type": "pageview",
         "label": "/",
         "details": "Desktop • Chrome",
-        "timestamp": "2026-11-14T04:32:44.789Z"
+        "timestamp": "2026-11-23T08:41:11.454Z"
       },
       {
-        "id": "ev-1794630764779-a6cz",
+        "id": "ev-1795423271379-lptq",
         "type": "pageview",
         "label": "/",
         "details": "Desktop • Chrome",
-        "timestamp": "2026-11-14T04:32:44.779Z"
+        "timestamp": "2026-11-23T08:41:11.379Z"
       },
       {
-        "id": "ev-1794630764775-dzfp",
+        "id": "ev-1795423271373-zfme",
         "type": "pageview",
         "label": "/",
         "details": "Desktop • Chrome",
-        "timestamp": "2026-11-14T04:32:44.775Z"
+        "timestamp": "2026-11-23T08:41:11.373Z"
+      },
+      {
+        "id": "ev-1795423262003-ni4r",
+        "type": "pageview",
+        "label": "/product/mark-royal-fluted-white-pedestal-basin",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:41:02.003Z"
+      },
+      {
+        "id": "ev-1795423261997-ao0g",
+        "type": "pageview",
+        "label": "/product/mark-royal-fluted-white-pedestal-basin",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:41:01.997Z"
+      },
+      {
+        "id": "ev-1795423261991-ui40",
+        "type": "pageview",
+        "label": "/product/mark-royal-fluted-white-pedestal-basin",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:41:01.991Z"
+      },
+      {
+        "id": "ev-1795423258511-stc4",
+        "type": "pageview",
+        "label": "/category/designer-faucets",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:58.511Z"
+      },
+      {
+        "id": "ev-1795423258508-v7mj",
+        "type": "pageview",
+        "label": "/category/designer-faucets",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:58.508Z"
+      },
+      {
+        "id": "ev-1795423258500-i5db",
+        "type": "pageview",
+        "label": "/category/designer-faucets",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:58.500Z"
+      },
+      {
+        "id": "ev-1795423254973-pdth",
+        "type": "pageview",
+        "label": "/category/toilets",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:54.973Z"
+      },
+      {
+        "id": "ev-1795423254966-i4lv",
+        "type": "pageview",
+        "label": "/category/toilets",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:54.966Z"
+      },
+      {
+        "id": "ev-1795423254949-tcaq",
+        "type": "pageview",
+        "label": "/category/toilets",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:54.949Z"
+      },
+      {
+        "id": "ev-1795423238800-uqw0",
+        "type": "pageview",
+        "label": "/store",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:38.800Z"
+      },
+      {
+        "id": "ev-1795423238798-3vrb",
+        "type": "pageview",
+        "label": "/store",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:38.798Z"
+      },
+      {
+        "id": "ev-1795423238789-sd1c",
+        "type": "pageview",
+        "label": "/store",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:38.789Z"
+      },
+      {
+        "id": "ev-1795423234046-vnol",
+        "type": "pageview",
+        "label": "/brands",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:34.046Z"
+      },
+      {
+        "id": "ev-1795423234041-ycn5",
+        "type": "pageview",
+        "label": "/brands",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:34.041Z"
+      },
+      {
+        "id": "ev-1795423234040-6fiy",
+        "type": "pageview",
+        "label": "/brands",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:34.040Z"
+      },
+      {
+        "id": "ev-1795423228477-ww1j",
+        "type": "pageview",
+        "label": "/categories",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:28.477Z"
+      },
+      {
+        "id": "ev-1795423228462-zetq",
+        "type": "pageview",
+        "label": "/categories",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:28.462Z"
+      },
+      {
+        "id": "ev-1795423228455-l74r",
+        "type": "pageview",
+        "label": "/categories",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:40:28.455Z"
+      },
+      {
+        "id": "ev-1795423197460-4rrw",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:39:57.460Z"
+      },
+      {
+        "id": "ev-1795423197416-xxqf",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:39:57.416Z"
+      },
+      {
+        "id": "ev-1795423197414-g7oh",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:39:57.414Z"
+      },
+      {
+        "id": "ev-1795423145774-krod",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:39:05.774Z"
+      },
+      {
+        "id": "ev-1795423145687-xkn1",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:39:05.687Z"
+      },
+      {
+        "id": "ev-1795423145685-nzvp",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:39:05.685Z"
+      },
+      {
+        "id": "ev-1795423042333-rj2l",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:37:22.333Z"
+      },
+      {
+        "id": "ev-1795423042253-o493",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:37:22.253Z"
+      },
+      {
+        "id": "ev-1795423042249-j4fk",
+        "type": "pageview",
+        "label": "/",
+        "details": "Desktop • Chrome",
+        "timestamp": "2026-11-23T08:37:22.249Z"
       }
     ]
   },

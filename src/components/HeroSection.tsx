@@ -3,7 +3,16 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { Product, ProductCategory, ProductBrand, HeroSettings, HeroBannerSlide } from '../types';
 import { defaultHeroBanners } from '../utils/storage';
-import { normalizeProductImage, handleImageError } from '../utils/imageUtils';
+import {
+  normalizeRawImagePath,
+  isImageSourceUnusable,
+  isSupabaseStorageUrl,
+  markImageUrlFailed,
+  probeSupabaseStorageStatus,
+  resolveSectionImage,
+  getSectionFallbackCandidates,
+  handleImageError,
+} from '../utils/imageUtils';
 
 export interface HeroSectionProps {
   products: Product[];
@@ -45,6 +54,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [touchDeltaX, setTouchDeltaX] = useState<number>(0);
+  const [, setStorageBlockEpoch] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onBlocked = () => setStorageBlockEpoch(prev => prev + 1);
+    window.addEventListener('zst_supabase_storage_blocked', onBlocked);
+    return () => window.removeEventListener('zst_supabase_storage_blocked', onBlocked);
+  }, []);
 
   // Settings configs
   const autoPlay = heroSettings?.autoPlay ?? true;
@@ -88,14 +105,30 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     if (totalBanners <= 1) return;
     const nextIdx = (currentIndex + 1) % totalBanners;
     const nextBanner = activeBanners[nextIdx];
-    if (!nextBanner?.imageUrl) return;
+    const nextUrl = normalizeRawImagePath(nextBanner?.imageUrl);
+    if (!nextUrl || isImageSourceUnusable(nextUrl, 'hero')) return;
     const preload = () => {
       const img = new Image();
-      img.src = nextBanner.imageUrl;
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = () => {
+        markImageUrlFailed(nextUrl, 'hero');
+        if (isSupabaseStorageUrl(nextUrl)) {
+          void probeSupabaseStorageStatus(nextUrl);
+        }
+      };
+      img.src = nextUrl;
     };
     const timer = window.setTimeout(preload, currentIndex === 0 ? 1500 : 300);
     return () => window.clearTimeout(timer);
   }, [currentIndex, activeBanners, totalBanners]);
+
+  // Immediately probe if active banner relies on Supabase Storage so 402 failover resolves fast
+  useEffect(() => {
+    const activeUrl = normalizeRawImagePath(activeBanners[currentIndex]?.imageUrl);
+    if (activeUrl && isSupabaseStorageUrl(activeUrl)) {
+      void probeSupabaseStorageStatus(activeUrl);
+    }
+  }, [currentIndex, activeBanners]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -251,7 +284,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         {/* Aspect Ratio Container for Responsive Full Banner Display */}
         {/* Mobile: 16/9, Tablet: 16/7, Desktop: 21/8 -> displays entire graphic banner without distortion */}
         <div className="relative w-full aspect-[16/9] sm:aspect-[16/7] md:aspect-[21/8] overflow-hidden">
-          <AnimatePresence initial={false} custom={direction} mode="popLayout">
+          <AnimatePresence initial={false} custom={direction} mode="sync">
             <motion.div
               key={currentBanner?.id || currentIndex}
               custom={direction}
@@ -275,20 +308,63 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 }
               }}
             >
-              <picture className="w-full h-full block">
-                {currentBanner?.mobileImageUrl && (
-                  <source media="(max-width: 640px)" srcSet={normalizeProductImage(currentBanner.mobileImageUrl)} />
-                )}
-                <img
-                  src={normalizeProductImage(currentBanner?.imageUrl)}
-                  alt={currentBanner?.title || 'Promotional Banner'}
-                  className="w-full h-full object-cover object-center transition-transform duration-700 sm:group-hover:scale-[1.01]"
-                  loading={currentIndex === 0 ? 'eager' : 'lazy'}
-                  fetchPriority={currentIndex === 0 ? 'high' : 'auto'}
-                  decoding="async"
-                  onError={(e) => handleImageError(e)}
-                />
-              </picture>
+              {(() => {
+                const sectionFallbacks = getSectionFallbackCandidates('hero', 'Hero', currentBanner?.title);
+                const normalizedMobile = normalizeRawImagePath(currentBanner?.mobileImageUrl);
+                const normalizedDesktop = normalizeRawImagePath(currentBanner?.imageUrl);
+                const desktopSrc = resolveSectionImage(
+                  normalizedDesktop,
+                  'hero',
+                  'Hero',
+                  currentBanner?.title,
+                  normalizedMobile ? [normalizedMobile] : []
+                );
+                const mobileSrc =
+                  normalizedMobile &&
+                  normalizedMobile !== desktopSrc &&
+                  !isImageSourceUnusable(normalizedMobile, 'hero') &&
+                  !(isSupabaseStorageUrl(normalizedMobile) && !isSupabaseStorageUrl(desktopSrc))
+                    ? normalizedMobile
+                    : '';
+                const includeMobileCandidate =
+                  normalizedMobile &&
+                  !(isSupabaseStorageUrl(normalizedDesktop) && isSupabaseStorageUrl(normalizedMobile));
+                const heroCandidates = [
+                  ...(includeMobileCandidate ? [normalizedMobile] : []),
+                  ...sectionFallbacks,
+                ];
+
+                return (
+                  <div className="relative w-full h-full">
+                    {sectionFallbacks[0] && sectionFallbacks[0] !== desktopSrc && (
+                      <img
+                        src={sectionFallbacks[0]}
+                        alt=""
+                        aria-hidden="true"
+                        loading="eager"
+                        decoding="async"
+                        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+                      />
+                    )}
+                    <picture key={`${currentBanner?.id || currentIndex}-${desktopSrc}`} className="relative z-10 w-full h-full block">
+                      {mobileSrc && (
+                        <source media="(max-width: 640px)" srcSet={mobileSrc} />
+                      )}
+                      <img
+                        key={`${currentBanner?.id || currentIndex}-${desktopSrc}`}
+                        src={desktopSrc}
+                        alt={currentBanner?.title || 'Promotional Banner'}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center transition-transform duration-700 sm:group-hover:scale-[1.01]"
+                        loading="eager"
+                        fetchPriority={currentIndex === 0 ? 'high' : 'auto'}
+                        decoding="async"
+                        onError={(e) => handleImageError(e, 'Hero', currentBanner?.title || 'Showroom Banner', heroCandidates, 'hero')}
+                      />
+                    </picture>
+                  </div>
+                );
+              })()}
 
               {/* Optional Subtle Link Indicator on desktop hover if clickable */}
               {isClickable && (

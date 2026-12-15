@@ -8,7 +8,7 @@ import { ProductLikeButton } from '../components/ProductLikeButton';
 import { ProductShareButton } from '../components/ProductShareButton';
 import { getProductPricingDetails, buildProductWhatsAppOrderUrl } from '../utils/pricingUtils';
 import { getProductSlug, getCategorySlug } from '../utils/slugUtils';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { normalizeRawImagePath, resolveSectionImage, getSectionFallbackCandidates, getProductImageFallbacks, resolveProductImage, handleImageError } from '../utils/imageUtils';
 
 interface CategoryDetailPageProps {
   category: ProductCategory;
@@ -126,7 +126,7 @@ export const CategoryDetailPage: React.FC<CategoryDetailPageProps> = ({
           "url": catUrl,
           "name": `${category.name} in Chiniot | Zafar Sarwar Traders`,
           "description": category.description || `Browse our verified collection of ${category.name} at wholesale prices from Zafar Sarwar Traders in Chiniot with delivery across Pakistan.`,
-          ...(category.image ? { "image": normalizeProductImage(category.image, category.name) } : {})
+          ...(normalizeRawImagePath(category.image) ? { "image": normalizeRawImagePath(category.image) } : {})
         },
         {
           "@type": "BreadcrumbList",
@@ -184,13 +184,33 @@ export const CategoryDetailPage: React.FC<CategoryDetailPageProps> = ({
 
       {/* Category Hero Banner */}
       <div className="relative bg-slate-900 text-white py-12 px-4 sm:px-6 lg:px-8 border-b border-slate-800 overflow-hidden">
-        {/* Subtle background image */}
-        {category.bannerImage && (
-          <div 
-            className="absolute inset-0 opacity-20 bg-cover bg-center pointer-events-none filter blur-[1px]"
-            style={{ backgroundImage: `url('${category.bannerImage}')` }}
-          />
-        )}
+        {/* Resilient background image */}
+        {(() => {
+          const heroBackdropSrc = resolveSectionImage(
+            category.bannerImage || category.image,
+            'category',
+            category.name,
+            category.name,
+            [category.image].filter(Boolean) as string[]
+          );
+          const heroFallbackCands = [
+            ...(category.image ? [category.image] : []),
+            ...getSectionFallbackCandidates('category', category.name, category.name),
+          ];
+          return (
+            <img
+              key={`cat-hero-${category.id}-${heroBackdropSrc}`}
+              src={heroBackdropSrc}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              loading="eager"
+              decoding="async"
+              onError={(e) => handleImageError(e, category.name, category.name, heroFallbackCands, 'category')}
+              className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none filter blur-[1px]"
+            />
+          );
+        })()}
         <div className="relative max-w-7xl mx-auto space-y-4">
           <button
             type="button"
@@ -290,14 +310,21 @@ export const CategoryDetailPage: React.FC<CategoryDetailPageProps> = ({
                     className="relative w-full h-40 sm:h-56 bg-slate-50 p-2.5 sm:p-4 flex items-center justify-center cursor-pointer overflow-hidden"
                     onClick={() => onNavigate(`/product/${productSlug}`)}
                   >
-                    <img
-                      src={resolveProductImage(product)}
-                      alt={`${product.name} - ${category.name} in Chiniot`}
-                      onError={(e) => handleImageError(e, product.category, product.name)}
-                      className="max-h-full max-w-full object-contain filter group-hover:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                      decoding="async"
-                    />
+                    {(() => {
+                      const prodImgSrc = resolveProductImage(product);
+                      return (
+                        <img
+                          key={`${product.id}-${prodImgSrc}`}
+                          src={prodImgSrc}
+                          alt={`${product.name} - ${category.name} in Chiniot`}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
+                          className="max-h-full max-w-full object-contain filter group-hover:scale-105 transition-transform duration-300"
+                          loading={prodImgSrc.startsWith('data:') ? 'eager' : 'lazy'}
+                          decoding="async"
+                        />
+                      );
+                    })()}
 
                     {pricing.isOnSale && (
                       <div className="absolute top-2 left-2 sm:top-3 sm:left-3">

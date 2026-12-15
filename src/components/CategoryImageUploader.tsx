@@ -13,6 +13,7 @@ import {
   AlertCircle 
 } from 'lucide-react';
 import { uploadMediaToSupabase } from '../services/supabaseService';
+import { normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface CategoryImageUploaderProps {
   label: string;
@@ -126,6 +127,11 @@ export const CategoryImageUploader: React.FC<CategoryImageUploaderProps> = ({
         setTempImage(null);
         setIsCropping(false);
       };
+      img.onerror = () => {
+        onChange(tempImage);
+        setTempImage(null);
+        setIsCropping(false);
+      };
       img.src = tempImage;
     }
   };
@@ -159,8 +165,10 @@ export const CategoryImageUploader: React.FC<CategoryImageUploaderProps> = ({
         <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 group transition-all">
           <div className="h-40 w-full overflow-hidden relative">
             <img 
-              src={imageUrl} 
+              src={normalizeRawImagePath(imageUrl) || imageUrl} 
               alt={label} 
+              referrerPolicy="no-referrer"
+              onError={(e) => handleImageError(e, 'Category', label)}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 backdrop-blur-xs">

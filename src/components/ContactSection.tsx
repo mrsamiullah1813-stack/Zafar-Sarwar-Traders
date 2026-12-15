@@ -21,6 +21,7 @@ import {
   BadgeCheck
 } from 'lucide-react';
 import { BusinessConfig, ContactPerson } from '../types';
+import { normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface ContactSectionProps {
   config: BusinessConfig;
@@ -147,13 +148,19 @@ Inquiry from Website:
                     <div className="flex items-start gap-4">
                       <div className="relative shrink-0">
                         <div className="p-0.5 rounded-2xl bg-gradient-to-b from-amber-500/40 via-slate-700/60 to-slate-800/90 shadow-md group-hover:from-amber-400/60 group-hover:to-amber-500/40 transition-colors">
-                          {contact.profilePhoto ? (
-                            <img 
-                              src={contact.profilePhoto} 
-                              alt={contact.fullName}
-                              className="w-14 h-14 sm:w-16 sm:h-16 rounded-[14px] object-cover group-hover:scale-105 transition-transform duration-300" 
-                            />
-                          ) : (
+                          {normalizeRawImagePath(contact.profilePhoto) ? (() => {
+                            const photoSrc = normalizeRawImagePath(contact.profilePhoto);
+                            return (
+                              <img 
+                                key={`${contact.id}-${photoSrc}`}
+                                src={photoSrc} 
+                                alt={contact.fullName}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => handleImageError(e, contact.department || 'Showroom Team', contact.fullName)}
+                                className="w-14 h-14 sm:w-16 sm:h-16 rounded-[14px] object-cover group-hover:scale-105 transition-transform duration-300" 
+                              />
+                            );
+                          })() : (
                             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-[14px] bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 flex items-center justify-center text-amber-400 font-bold text-xl font-serif">
                               {contact.fullName.charAt(0)}
                             </div>

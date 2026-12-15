@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Play, Video } from 'lucide-react';
 import { ProductVideo } from '../types';
+import { handleImageError } from '../utils/imageUtils';
 
 interface VideoPlayerProps {
   video: ProductVideo;
@@ -88,6 +89,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, className = '' 
             <img
               src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
               alt={video.title || 'Video Thumbnail'}
+              onError={(e) => handleImageError(e, 'Product Video', video.title || 'Video Thumbnail')}
               loading="lazy"
               decoding="async"
               className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500"

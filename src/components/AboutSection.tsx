@@ -12,6 +12,7 @@ import {
 import { BusinessConfig } from '../types';
 import { CinematicSection } from './cinematic/CinematicSection';
 import { Tilt3DCard } from './cinematic/Tilt3DCard';
+import { resolveSectionImage, handleImageError, getSectionFallbackCandidates } from '../utils/imageUtils';
 
 interface AboutSectionProps {
   config: BusinessConfig;
@@ -41,9 +42,10 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ config }) => {
             <Tilt3DCard maxTilt={5} scaleOnHover={1.02}>
               <div className="relative rounded-3xl overflow-hidden border border-slate-800/90 shadow-2xl shadow-slate-950/80 group">
                 <img
-                  src="https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1200&q=80"
+                  src={resolveSectionImage("https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1200&q=80", 'about', 'Showroom', config.name)}
                   alt="Zafar Sarwar Traders - Luxury Sanitaryware Showroom & Bathroom Solutions Pakistan"
                   referrerPolicy="no-referrer"
+                  onError={(e) => handleImageError(e, 'Showroom', config.name || 'Zafar Sarwar Traders Showroom', getSectionFallbackCandidates('about', 'Showroom', config.name), 'about')}
                   className="w-full h-[450px] sm:h-[520px] object-cover group-hover:scale-105 transition-transform duration-700 filter brightness-95"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#030712] via-[#030712]/30 to-transparent" />

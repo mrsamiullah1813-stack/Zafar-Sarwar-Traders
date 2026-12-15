@@ -25,6 +25,7 @@ import {
 import { GalleryItem } from '../types';
 import { galleryItems as defaultGallerySeed } from '../data/storeData';
 import { MultiImageUploader } from './MultiImageUploader';
+import { normalizeProductImage, normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface AdminGalleryManagerProps {
   gallery: GalleryItem[];
@@ -338,16 +339,10 @@ export const AdminGalleryManager: React.FC<AdminGalleryManagerProps> = ({
                 {/* Image Section */}
                 <div className="relative h-52 bg-slate-950 overflow-hidden">
                   <img
-                    src={item.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80'}
+                    src={normalizeProductImage(item.image, item.category, item.title)}
                     alt={item.title}
-                    onError={(e) => {
-                      const target = e.currentTarget;
-                      if (!target.dataset.failed) {
-                        target.dataset.failed = 'true';
-                        // Flag broken image gracefully
-                        target.classList.add('opacity-40');
-                      }
-                    }}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImageError(e, item.category, item.title)}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent pointer-events-none" />
@@ -605,7 +600,7 @@ export const AdminGalleryManager: React.FC<AdminGalleryManagerProps> = ({
                     <div className="flex gap-2">
                       <input
                         type="url"
-                        placeholder="https://images.unsplash.com/... or Supabase storage public URL"
+                        placeholder="https://... or /uploads/... image URL"
                         value={urlInput}
                         onChange={(e) => {
                           setUrlInput(e.target.value);
@@ -629,10 +624,14 @@ export const AdminGalleryManager: React.FC<AdminGalleryManagerProps> = ({
                     {urlInput && (
                       <div className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 h-36 flex items-center justify-center">
                         <img
-                          src={urlInput}
+                          src={normalizeRawImagePath(urlInput) || urlInput}
                           alt="URL preview"
+                          referrerPolicy="no-referrer"
                           onLoad={() => setUrlPreviewValid(true)}
-                          onError={() => setUrlPreviewValid(false)}
+                          onError={(e) => {
+                            setUrlPreviewValid(false);
+                            handleImageError(e, 'Showroom Gallery', 'Preview');
+                          }}
                           className="w-full h-full object-contain"
                         />
                         {urlPreviewValid === false && (
@@ -705,7 +704,13 @@ export const AdminGalleryManager: React.FC<AdminGalleryManagerProps> = ({
 
             {/* Thumbnail Preview */}
             <div className="rounded-xl overflow-hidden h-32 bg-slate-950 border border-slate-800">
-              <img src={itemToDelete.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=400&q=80'} alt={itemToDelete.title} className="w-full h-full object-cover" />
+              <img
+                src={normalizeProductImage(itemToDelete.image, itemToDelete.category, itemToDelete.title)}
+                alt={itemToDelete.title}
+                referrerPolicy="no-referrer"
+                onError={(e) => handleImageError(e, itemToDelete.category, itemToDelete.title)}
+                className="w-full h-full object-cover"
+              />
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -740,8 +745,10 @@ export const AdminGalleryManager: React.FC<AdminGalleryManagerProps> = ({
 
           <div className="max-w-4xl w-full max-h-[85vh] flex flex-col items-center">
             <img
-              src={previewItem.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1200&q=80'}
+              src={normalizeProductImage(previewItem.image, previewItem.category, previewItem.title)}
               alt={previewItem.title}
+              referrerPolicy="no-referrer"
+              onError={(e) => handleImageError(e, previewItem.category, previewItem.title)}
               className="max-h-[60vh] w-auto object-contain rounded-2xl border border-slate-800 shadow-2xl"
             />
             <div className="mt-5 text-center max-w-xl">

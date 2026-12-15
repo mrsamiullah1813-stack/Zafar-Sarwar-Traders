@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { PaintShade } from '../types';
 import { extractColorFromCanvas, getColorFamily, findDuplicateShade } from '../utils/paintShadeUtils';
+import { normalizeRawImagePath } from '../utils/imageUtils';
 
 interface VisualShadeSheetPickerProps {
   sheetUrl: string;
@@ -50,14 +51,16 @@ export const VisualShadeSheetPicker: React.FC<VisualShadeSheetPickerProps> = ({
   // Quick list of shades added in this session
   const [sessionAddedCount, setSessionAddedCount] = useState<number>(0);
 
+  const normalizedSheetUrl = normalizeRawImagePath(sheetUrl) || sheetUrl;
+
   // Load and render image to offscreen canvas for instantaneous pixel color sampling
   useEffect(() => {
-    if (!sheetUrl) return;
+    if (!normalizedSheetUrl) return;
     setImageLoaded(false);
     setImageError(false);
 
     const img = new Image();
-    if (!sheetUrl.startsWith('data:') && !sheetUrl.startsWith('blob:')) {
+    if (!normalizedSheetUrl.startsWith('data:') && !normalizedSheetUrl.startsWith('blob:')) {
       img.crossOrigin = 'anonymous';
     }
     img.onload = () => {
@@ -88,10 +91,10 @@ export const VisualShadeSheetPicker: React.FC<VisualShadeSheetPickerProps> = ({
       fallbackImg.onerror = () => {
         setImageError(true);
       };
-      fallbackImg.src = sheetUrl;
+      fallbackImg.src = normalizedSheetUrl;
     };
-    img.src = sheetUrl;
-  }, [sheetUrl]);
+    img.src = normalizedSheetUrl;
+  }, [normalizedSheetUrl]);
 
   // Read color on mouse move for loupe
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -400,9 +403,10 @@ export const VisualShadeSheetPicker: React.FC<VisualShadeSheetPickerProps> = ({
                 }}
               >
                 <img
-                  src={sheetUrl || undefined}
+                  src={normalizedSheetUrl || undefined}
                   alt="Manufacturer Paint Shade Sheet"
                   referrerPolicy="no-referrer"
+                  onError={() => setImageError(true)}
                   className="max-w-full block select-none pointer-events-none"
                   style={{ maxHeight: '78vh' }}
                 />

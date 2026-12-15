@@ -28,7 +28,8 @@ import {
   ArrowRight,
   Lightbulb,
   ExternalLink,
-  AlertCircle
+  AlertCircle,
+  Activity
 } from 'lucide-react';
 import { AiAssistantConfig, AiCustomKnowledge } from '../types';
 import { 
@@ -38,6 +39,8 @@ import {
   fetchAiKnowledgeFromSupabase,
   isSupabaseConfigured 
 } from '../services/supabaseService';
+import { resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { AdminAiSystemMonitorPanel } from './AdminAiSystemMonitorPanel';
 
 interface AdminAiAssistantManagerProps {
   config: AiAssistantConfig;
@@ -49,7 +52,7 @@ export const AdminAiAssistantManager: React.FC<AdminAiAssistantManagerProps> = (
   onSaveConfig
 }) => {
   const [formState, setFormState] = useState<AiAssistantConfig>({ ...config });
-  const [activeTab, setActiveTab] = useState<'knowledge' | 'settings' | 'playground'>('knowledge');
+  const [activeTab, setActiveTab] = useState<'knowledge' | 'settings' | 'playground' | 'monitoring'>('knowledge');
   const [newQuestion, setNewQuestion] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -423,6 +426,19 @@ export const AdminAiAssistantManager: React.FC<AdminAiAssistantManagerProps> = (
         >
           <Settings className="w-4 h-4" />
           <span>Identity & Data Sources</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('monitoring')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+            activeTab === 'monitoring'
+              ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-950'
+              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          <Activity className="w-4 h-4" />
+          <span>System Health & Backups</span>
         </button>
       </div>
 
@@ -813,8 +829,9 @@ export const AdminAiAssistantManager: React.FC<AdminAiAssistantManagerProps> = (
                     {testResponse.recommendedProducts.map((p: any, idx: number) => (
                       <div key={idx} className="p-3 rounded-lg bg-slate-900 border border-slate-800 flex items-center gap-3">
                         <img 
-                          src={p.image || '/placeholder.jpg'} 
+                          src={resolveProductImage(p)} 
                           alt={p.name} 
+                          onError={(e) => handleImageError(e, p.category, p.name)}
                           className="w-12 h-12 object-cover rounded-md bg-slate-950 shrink-0" 
                           referrerPolicy="no-referrer"
                         />
@@ -890,9 +907,13 @@ export const AdminAiAssistantManager: React.FC<AdminAiAssistantManagerProps> = (
                   onChange={(e) => setFormState({ ...formState, selectedModel: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-blue-500"
                 >
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Recommended - Fastest &amp; Accurate)</option>
+                  <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Primary - Fastest, Voice &amp; Streaming)</option>
                   <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Deepest Reasoning &amp; Complex Math)</option>
+                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Automatic Backup Model)</option>
                 </select>
+                <p className="text-[11px] text-emerald-400 mt-1.5">
+                  Automatic Failover Backup: Gemini 3.5 Flash Lite (<span className="font-mono">gemini-3.5-flash-lite</span>) activates automatically if the primary model fails.
+                </p>
               </div>
             </div>
 
@@ -998,6 +1019,15 @@ export const AdminAiAssistantManager: React.FC<AdminAiAssistantManagerProps> = (
             </button>
           </div>
         </form>
+      )}
+
+      {/* TAB 4: SYSTEM HEALTH, SYNC & ENCRYPTED BACKUPS */}
+      {activeTab === 'monitoring' && (
+        <AdminAiSystemMonitorPanel
+          onConfigRestored={() => {
+            showToast('AI configuration restored from encrypted backup. Reloading latest sync...');
+          }}
+        />
       )}
 
     </div>

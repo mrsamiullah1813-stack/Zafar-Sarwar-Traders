@@ -4,7 +4,7 @@ import { BusinessConfig, CartItem, CheckoutSettings, DeliverySettings } from '..
 import { getActiveProductPrice } from '../utils/pricingUtils';
 import { loadDeliverySettings, loadSelectedDeliveryCity, loadCementMoqSettings } from '../utils/storage';
 import { calculateCityDeliveryFee } from '../utils/deliveryFeeCalculator';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 import { calculateDeliveryEstimate } from '../utils/deliveryEstimationUtils';
 import { validateCementCart, isCementProduct } from '../utils/cementMoqUtils';
 
@@ -232,12 +232,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
               return (
                 <div key={index} className="pt-4 first:pt-0 flex gap-3 items-start group">
-                  <img
-                    src={resolveProductImage(p)}
-                    alt={p.name}
-                    className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-slate-50 shrink-0 mt-0.5"
-                    onError={(e) => handleImageError(e, p.category, p.name)}
-                  />
+                  {(() => {
+                    const cartImg = resolveProductImage(p);
+                    return (
+                      <img
+                        key={`${p.id}-${cartImg}`}
+                        src={cartImg}
+                        alt={p.name}
+                        referrerPolicy="no-referrer"
+                        className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-slate-50 shrink-0 mt-0.5"
+                        onError={(e) => handleImageError(e, p.category, p.name, getProductImageFallbacks(p), 'product')}
+                      />
+                    );
+                  })()}
                   
                   <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex justify-between items-start gap-1">

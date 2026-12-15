@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { Product, BusinessConfig, SmartToolsSettings, AiPaintVisualizerResult, PaintVisualizerPalette, VisualizerRecommendedShade } from '../../types';
 import { POPULAR_PAINT_SHADE_PRESETS, getActivePaintShades, formatPaintShadeLabel } from '../../utils/paintShadeUtils';
+import { handleImageError } from '../../utils/imageUtils';
 
 interface AiPaintVisualizerProps {
   products: Product[];
@@ -527,6 +528,8 @@ export const AiPaintVisualizer: React.FC<AiPaintVisualizerProps> = ({
                   <img
                     src={selectedImage}
                     alt="Space to paint"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImageError(e, 'Paint Visualizer', 'Room Photo')}
                     className="w-full h-full object-cover"
                   />
                   {/* Overlay change button */}
@@ -592,6 +595,8 @@ export const AiPaintVisualizer: React.FC<AiPaintVisualizerProps> = ({
                       <img
                         src={sample.imageUrl}
                         alt={sample.title}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleImageError(e, 'Paint Visualizer', sample.title)}
                         className="w-8 h-8 rounded-lg object-cover shrink-0"
                       />
                       <div className="truncate">

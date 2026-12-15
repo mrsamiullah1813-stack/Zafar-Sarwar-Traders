@@ -125,7 +125,7 @@ export async function generateDynamicSitemapXml(
   if (client) {
     try {
       const [prodRes, catRes, brandRes] = await Promise.all([
-        client.from('products').select('id, title, name, slug, hidden, is_hidden, updated_at, created_at'),
+        client.from('products').select('id, title, slug, updated_at, created_at'),
         client.from('categories').select('id, name, slug, is_active, updated_at, created_at'),
         client.from('brands').select('id, name, slug, enabled, is_active, updated_at, created_at')
       ]);
@@ -249,7 +249,12 @@ export async function generateDynamicSitemapXml(
   // 4. Real Product Detail Pages (from database records)
   for (const prod of products) {
     // Exclude hidden products
-    if (prod.hidden === true || prod.is_hidden === true || prod.isHidden === true) {
+    if (
+      prod.hidden === true ||
+      prod.is_hidden === true ||
+      prod.isHidden === true ||
+      prod.specifications?._is_hidden === true
+    ) {
       continue;
     }
 

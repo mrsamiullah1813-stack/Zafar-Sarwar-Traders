@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Upload, User, Phone, MessageSquare, Mail, Clock, Shield, Eye, EyeOff, Briefcase, Building2 } from 'lucide-react';
 import { ContactPerson } from '../types';
+import { normalizeRawImagePath, handleImageError } from '../utils/imageUtils';
 
 interface AdminContactModalProps {
   contact: ContactPerson | null;
@@ -141,7 +142,12 @@ export const AdminContactModal: React.FC<AdminContactModalProps> = ({
               <label className="text-xs font-semibold text-slate-300">Profile Photo</label>
               <div className="relative group w-28 h-28 rounded-2xl bg-slate-950 border-2 border-dashed border-slate-700 hover:border-amber-500/50 transition-colors flex flex-col items-center justify-center overflow-hidden">
                 {profilePhoto ? (
-                  <img src={profilePhoto} alt="Profile preview" className="w-full h-full object-cover" />
+                  <img
+                    src={normalizeRawImagePath(profilePhoto)}
+                    alt="Profile preview"
+                    onError={(e) => handleImageError(e, designation, fullName || 'Profile Photo')}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   <div className="flex flex-col items-center justify-center text-slate-500 space-y-1">
                     <User className="w-8 h-8 text-slate-600" />

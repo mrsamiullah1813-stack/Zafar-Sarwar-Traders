@@ -3,6 +3,7 @@ import { Award, ArrowRight, ShieldCheck } from 'lucide-react';
 import { ProductBrand, Product } from '../types';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { getBrandSlug } from '../utils/slugUtils';
+import { resolveSectionImage, getSectionFallbackCandidates, handleImageError } from '../utils/imageUtils';
 
 interface BrandsPageProps {
   brands: ProductBrand[];
@@ -77,8 +78,10 @@ export const BrandsPage: React.FC<BrandsPageProps> = ({
                     <div className="w-16 h-16 rounded-xl bg-slate-50 border border-slate-200 p-2 flex items-center justify-center overflow-hidden">
                       {brand.logo ? (
                         <img
-                          src={brand.logo}
+                          src={resolveSectionImage(brand.logo, 'brand', 'Brand', brand.name, brand.bannerImage ? [brand.bannerImage] : [])}
                           alt={brand.name}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, 'Brand', brand.name, getSectionFallbackCandidates('brand', 'Brand', brand.name), 'brand')}
                           className="max-h-full max-w-full object-contain filter group-hover:scale-105 transition-transform"
                         />
                       ) : (

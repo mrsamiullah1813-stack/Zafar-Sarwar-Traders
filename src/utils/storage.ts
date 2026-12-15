@@ -7,7 +7,7 @@ import { defaultBuildMaterialEstimatorConfig } from '../data/defaultEstimatorCon
 import { defaultSmartToolsSettings } from '../data/defaultSmartToolsConfig';
 import { defaultFittingBuilderConfig } from '../data/defaultFittingBuilderData';
 import { defaultDeliveryCities } from '../data/defaultDeliveryCities';
-import { normalizeProductImage, normalizeProductImages, getCategoryFallbackImage } from './imageUtils';
+import { normalizeRawImagePath, isKnownDeadImageUrl, getSectionFallbackCandidates } from './imageUtils';
 import { isSupabaseConfigured, initializeSupabaseRuntime } from '../lib/supabase';
 import { 
   fetchProductsFromSupabase, 
@@ -43,7 +43,9 @@ import {
   upsertAiKnowledgeInSupabase,
   deleteAiKnowledgeFromSupabase,
   fetchBootstrapCatalogFromServer,
-  invalidateBootstrapCache
+  invalidateBootstrapCache,
+  apiFetch,
+  isApiBackendUnavailable
 } from '../services/supabaseService';
 
 export const STORAGE_KEYS = {
@@ -458,12 +460,13 @@ export const defaultContactPersons: ContactPerson[] = [
 
 const saveToServerCMS = (key: string, payload: any) => {
   invalidateBootstrapCache();
+  if (isApiBackendUnavailable()) return;
   try {
-    fetch('/api/cms/save', {
+    apiFetch('/api/cms/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key, payload })
-    }).then(res => res.json())
+    }).then(res => (res && res.ok ? res.json().catch(() => null) : null))
       .catch(err => console.warn(`CMS Save failed for key "${key}":`, err));
   } catch (e) {
     console.warn(`Error dispatching saveToServerCMS for key "${key}":`, e);
@@ -472,15 +475,18 @@ const saveToServerCMS = (key: string, payload: any) => {
 
 const saveAllToServerCMS = async (data: Record<string, any>) => {
   invalidateBootstrapCache();
+  if (isApiBackendUnavailable()) return null;
   try {
-    const res = await fetch('/api/cms/save-all', {
+    const res = await apiFetch('/api/cms/save-all', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data })
     });
-    return await res.json();
+    if (!res || !res.ok) return null;
+    return await res.json().catch(() => null);
   } catch (e) {
     console.warn('Error dispatching saveAllToServerCMS:', e);
+    return null;
   }
 };
 
@@ -501,7 +507,7 @@ I can help you with:
 • Instant WhatsApp Ordering
 
 How can I help you today?`,
-  selectedModel: "gemini-3.6-flash",
+  selectedModel: "gemini-4-hydrogen",
   apiKeyNotice: "Server-side GEMINI_API_KEY environment variable is automatically attached.",
   theme: "dark-cyan",
   suggestedQuestions: [
@@ -667,10 +673,10 @@ export const saveStoredConfig = async (config: BusinessConfig): Promise<{ succes
 };
 
 const sanitizeProductForLocalStorage = (p: Product): Partial<Product> => {
-  const safeImg = normalizeProductImage(p.image, p.category, p.name);
-  const safeImages = Array.isArray(p.images) && p.images.length > 0
-    ? p.images.map(img => normalizeProductImage(img, p.category, p.name))
-    : [safeImg];
+  const safeImages = Array.isArray(p.images)
+    ? p.images.map(img => normalizeRawImagePath(img)).filter(Boolean)
+    : [];
+  const safeImg = normalizeRawImagePath(p.image) || safeImages[0] || '';
   return {
     id: p.id,
     name: p.name,
@@ -691,7 +697,7 @@ const sanitizeProductForLocalStorage = (p: Product): Partial<Product> => {
     showSavingsAmount: p.showSavingsAmount,
     saleConfig: p.saleConfig,
     image: safeImg,
-    images: safeImages.length > 0 ? safeImages : [safeImg],
+    images: safeImages.length > 0 ? safeImages : (safeImg ? [safeImg] : []),
     badge: p.badge,
     isFeatured: p.isFeatured,
     stockStatus: p.stockStatus,
@@ -722,21 +728,33 @@ export const loadStoredProducts = (): Product[] => {
     if (saved !== null) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((p: Product) => ({
-          ...p,
-          image: normalizeProductImage(p.image, p.category, p.name),
-          images: normalizeProductImages(p.images, p.image, p.category, p.name)
-        }));
+        return parsed.map((p: Product) => {
+          const cleanImages = Array.isArray(p.images)
+            ? p.images.map(img => normalizeRawImagePath(img)).filter(Boolean)
+            : [];
+          const cleanImage = normalizeRawImagePath(p.image) || cleanImages[0] || '';
+          return {
+            ...p,
+            image: cleanImage,
+            images: cleanImages.length > 0 ? cleanImages : (cleanImage ? [cleanImage] : [])
+          };
+        });
       }
     }
   } catch (e) {
     console.error('Error loading stored products', e);
   }
-  return featuredProducts.map(p => ({
-    ...p,
-    image: normalizeProductImage(p.image, p.category, p.name),
-    images: normalizeProductImages(p.images, p.image, p.category, p.name)
-  }));
+  return featuredProducts.map(p => {
+    const cleanImages = Array.isArray(p.images)
+      ? p.images.map(img => normalizeRawImagePath(img)).filter(Boolean)
+      : [];
+    const cleanImage = normalizeRawImagePath(p.image) || cleanImages[0] || '';
+    return {
+      ...p,
+      image: cleanImage,
+      images: cleanImages.length > 0 ? cleanImages : (cleanImage ? [cleanImage] : [])
+    };
+  });
 };
 
 export const saveStoredProductSingle = async (product: Product): Promise<{ success: boolean; error?: string }> => {
@@ -814,17 +832,82 @@ export const deleteProductFromStorage = async (productId: string): Promise<{ suc
   }
 };
 
+const sanitizeCategoryRecord = (cat: ProductCategory): ProductCategory => {
+  if (!cat || typeof cat !== 'object') return cat;
+  const seedMatch = productCategories.find(sc => sc.id === cat.id || sc.name === cat.name);
+  const normImg = normalizeRawImagePath(cat.image);
+  const normIcon = normalizeRawImagePath(cat.iconImage);
+  const normBanner = normalizeRawImagePath(cat.bannerImage);
+  const fallback = seedMatch?.image || getSectionFallbackCandidates('category', cat.name, cat.name)[0];
+  return {
+    ...cat,
+    image: !normImg || isKnownDeadImageUrl(normImg) ? fallback : normImg,
+    ...(cat.iconImage !== undefined
+      ? { iconImage: !normIcon || isKnownDeadImageUrl(normIcon) ? fallback : normIcon }
+      : {}),
+    ...(cat.bannerImage !== undefined
+      ? { bannerImage: !normBanner || isKnownDeadImageUrl(normBanner) ? fallback : normBanner }
+      : {}),
+  };
+};
+
+const sanitizeBrandRecord = (brand: ProductBrand): ProductBrand => {
+  if (!brand || typeof brand !== 'object') return brand;
+  const seedMatch = productBrands.find(sb => sb.id === brand.id || sb.name === brand.name);
+  const normLogo = normalizeRawImagePath(brand.logo);
+  const normBanner = normalizeRawImagePath(brand.bannerImage);
+  const fallbackLogo = seedMatch?.logo || getSectionFallbackCandidates('brand', 'Brand', brand.name)[0];
+  const fallbackBanner = seedMatch?.bannerImage || getSectionFallbackCandidates('brand', 'Brand', brand.name)[0];
+  return {
+    ...brand,
+    logo: !normLogo || isKnownDeadImageUrl(normLogo) ? fallbackLogo : normLogo,
+    ...(brand.bannerImage !== undefined
+      ? { bannerImage: !normBanner || isKnownDeadImageUrl(normBanner) ? fallbackBanner : normBanner }
+      : {}),
+  };
+};
+
+const sanitizeGalleryRecord = (item: GalleryItem): GalleryItem => {
+  if (!item || typeof item !== 'object') return item;
+  const normImg = normalizeRawImagePath(item.image);
+  return {
+    ...item,
+    image: !normImg || isKnownDeadImageUrl(normImg)
+      ? getSectionFallbackCandidates('gallery', item.category, item.title)[0]
+      : normImg,
+  };
+};
+
+const sanitizeHeroSettingsRecord = (hero: HeroSettings): HeroSettings => {
+  if (!hero || typeof hero !== 'object') return hero;
+  const banners = Array.isArray(hero.banners) && hero.banners.length > 0
+    ? hero.banners.map((b, idx) => {
+        const seedBanner = defaultHeroBanners[idx % defaultHeroBanners.length];
+        const normImg = normalizeRawImagePath(b.imageUrl);
+        const normMobile = normalizeRawImagePath(b.mobileImageUrl);
+        return {
+          ...b,
+          imageUrl: !normImg || isKnownDeadImageUrl(normImg) ? (seedBanner?.imageUrl || '') : normImg,
+          ...(b.mobileImageUrl !== undefined
+            ? { mobileImageUrl: !normMobile || isKnownDeadImageUrl(normMobile) ? '' : normMobile }
+            : {}),
+        };
+      })
+    : defaultHeroBanners;
+  return { ...hero, banners };
+};
+
 export const loadStoredCategories = (): ProductCategory[] => {
   try {
     const saved = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
     if (saved !== null) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(sanitizeCategoryRecord);
     }
   } catch (e) {
     console.error('Error loading stored categories', e);
   }
-  return productCategories;
+  return productCategories.map(sanitizeCategoryRecord);
 };
 
 export const saveStoredCategorySingle = async (category: ProductCategory): Promise<{ success: boolean; error?: string }> => {
@@ -903,12 +986,12 @@ export const loadStoredGallery = (): GalleryItem[] => {
     const saved = localStorage.getItem(STORAGE_KEYS.GALLERY);
     if (saved !== null) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(sanitizeGalleryRecord);
     }
   } catch (e) {
     console.error('Error loading stored gallery', e);
   }
-  return galleryItems;
+  return galleryItems.map(sanitizeGalleryRecord);
 };
 
 export const saveStoredGallery = async (items: GalleryItem[]): Promise<{ success: boolean; error?: string }> => {
@@ -931,12 +1014,12 @@ export const loadStoredBrands = (): ProductBrand[] => {
     const saved = localStorage.getItem(STORAGE_KEYS.BRANDS);
     if (saved !== null) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(sanitizeBrandRecord);
     }
   } catch (e) {
     console.error('Error loading stored brands', e);
   }
-  return productBrands;
+  return productBrands.map(sanitizeBrandRecord);
 };
 
 export const saveStoredBrandSingle = async (brand: ProductBrand): Promise<{ success: boolean; error?: string }> => {
@@ -1721,12 +1804,12 @@ export const loadHeroSettings = (): HeroSettings => {
       const banners = Array.isArray(parsed.banners) && parsed.banners.length > 0
         ? parsed.banners
         : defaultHeroBanners;
-      return { ...defaultHeroSettings, ...parsed, banners };
+      return sanitizeHeroSettingsRecord({ ...defaultHeroSettings, ...parsed, banners });
     }
   } catch (e) {
     console.error('Error loading hero settings', e);
   }
-  return defaultHeroSettings;
+  return sanitizeHeroSettingsRecord(defaultHeroSettings);
 };
 
 export const saveHeroSettings = async (settings: HeroSettings): Promise<{ success: boolean; error?: string }> => {
@@ -1992,8 +2075,9 @@ export const syncWithServerCMS = async (callbacks: {
 }) => {
   const applyCategories = (cats: ProductCategory[] | null | undefined) => {
     if (cats && Array.isArray(cats) && cats.length > 0) {
-      callbacks.setCategories?.(cats);
-      safeSetLocalStorage(STORAGE_KEYS.CATEGORIES, cats);
+      const sanitized = cats.map(sanitizeCategoryRecord);
+      callbacks.setCategories?.(sanitized);
+      safeSetLocalStorage(STORAGE_KEYS.CATEGORIES, sanitized);
     } else {
       callbacks.setCategories?.(loadStoredCategories());
     }
@@ -2001,8 +2085,9 @@ export const syncWithServerCMS = async (callbacks: {
 
   const applyBrands = (brs: ProductBrand[] | null | undefined) => {
     if (brs && Array.isArray(brs) && brs.length > 0) {
-      callbacks.setBrands?.(brs);
-      safeSetLocalStorage(STORAGE_KEYS.BRANDS, brs);
+      const sanitized = brs.map(sanitizeBrandRecord);
+      callbacks.setBrands?.(sanitized);
+      safeSetLocalStorage(STORAGE_KEYS.BRANDS, sanitized);
     } else {
       callbacks.setBrands?.(loadStoredBrands());
     }
@@ -2010,11 +2095,17 @@ export const syncWithServerCMS = async (callbacks: {
 
   const applyProducts = (prods: Product[] | null | undefined) => {
     if (prods && Array.isArray(prods) && prods.length > 0) {
-      const normalized = prods.map((p: Product) => ({
-        ...p,
-        image: normalizeProductImage(p.image, p.category, p.name),
-        images: normalizeProductImages(p.images, p.image, p.category, p.name)
-      }));
+      const normalized = prods.map((p: Product) => {
+        const cleanImages = Array.isArray(p.images)
+          ? p.images.map(img => normalizeRawImagePath(img)).filter(Boolean)
+          : [];
+        const cleanImage = normalizeRawImagePath(p.image) || cleanImages[0] || '';
+        return {
+          ...p,
+          image: cleanImage,
+          images: cleanImages.length > 0 ? cleanImages : (cleanImage ? [cleanImage] : [])
+        };
+      });
       callbacks.setProducts?.(normalized);
       safeSetLocalStorage(STORAGE_KEYS.PRODUCTS, normalized.map(sanitizeProductForLocalStorage));
     } else {
@@ -2027,8 +2118,9 @@ export const syncWithServerCMS = async (callbacks: {
 
   const applyHero = (hero: HeroSettings | null | undefined) => {
     if (hero) {
-      callbacks.setHeroSettings?.(hero);
-      safeSetLocalStorage(STORAGE_KEYS.HERO_SETTINGS, hero);
+      const sanitized = sanitizeHeroSettingsRecord(hero);
+      callbacks.setHeroSettings?.(sanitized);
+      safeSetLocalStorage(STORAGE_KEYS.HERO_SETTINGS, sanitized);
     } else {
       callbacks.setHeroSettings?.(loadHeroSettings());
     }
@@ -2623,9 +2715,9 @@ export const loadCouponsFromStorage = (): Coupon[] => {
 
 export const fetchCouponsFromBackend = async (): Promise<Coupon[]> => {
   try {
-    const res = await fetch('/api/coupons');
-    if (res.ok) {
-      const data = await res.json();
+    const res = await apiFetch('/api/coupons');
+    if (res && res.ok) {
+      const data = await res.json().catch(() => null);
       if (data && data.success && Array.isArray(data.coupons)) {
         safeSetLocalStorage(STORAGE_KEYS.COUPONS, data.coupons);
         return data.coupons;
@@ -2643,7 +2735,7 @@ export const saveCouponsToStorage = async (coupons: Coupon[]): Promise<{ success
     saveToServerCMS(STORAGE_KEYS.COUPONS, coupons);
 
     // Save to Supabase and server endpoints
-    const res = await fetch('/api/coupons/upsert', {
+    const res = await apiFetch('/api/coupons/upsert', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -2652,8 +2744,8 @@ export const saveCouponsToStorage = async (coupons: Coupon[]): Promise<{ success
       body: JSON.stringify({ coupons })
     });
 
-    if (res.ok) {
-      const data = await res.json();
+    if (res && res.ok) {
+      const data = await res.json().catch(() => null);
       if (data && data.success) {
         return { success: true };
       }
@@ -2692,7 +2784,7 @@ export const deleteCouponFromStorage = async (id: string): Promise<{ success: bo
     safeSetLocalStorage(STORAGE_KEYS.COUPONS, filtered);
     saveToServerCMS(STORAGE_KEYS.COUPONS, filtered);
 
-    await fetch(`/api/coupons/${id}`, {
+    await apiFetch(`/api/coupons/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: {
         'Authorization': `Bearer ${getAdminPin() || '8002'}`
@@ -2718,20 +2810,20 @@ export const validateCouponCode = async (code: string, orderAmount: number): Pro
   const numAmount = Math.max(0, orderAmount || 0);
 
   try {
-    const res = await fetch('/api/coupons/validate', {
+    const res = await apiFetch('/api/coupons/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: cleanCode, orderAmount: numAmount })
     });
 
-    if (res.ok) {
-      const data = await res.json();
+    if (res && res.ok) {
+      const data = await res.json().catch(() => null);
       if (data && data.valid && data.coupon) {
         return {
           valid: true,
           coupon: data.coupon
         };
-      } else {
+      } else if (data) {
         return {
           valid: false,
           error: data?.error || 'Invalid or unavailable promo code.'

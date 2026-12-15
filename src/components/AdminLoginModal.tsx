@@ -318,6 +318,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
     try {
       let isVerified = false;
+      let signedAdminToken: string | null = null;
 
       // 1. Check client-side valid Pakistan Time PINs, device time, and stored keys
       const clientValidPins = getValidClientSecurityPins();
@@ -325,25 +326,27 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         isVerified = true;
       }
 
-      // 2. Also try backend server verification if available
-      if (!isVerified) {
-        try {
-          const response = await fetch('/api/admin/verify-time-pin', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(tempSessionToken ? { 'Authorization': `Bearer ${tempSessionToken}` } : {})
-            },
-            body: JSON.stringify({ pin: cleanPin })
-          });
+      // 2. Always attempt backend server verification to obtain signed adminSessionToken
+      try {
+        const response = await fetch('/api/admin/verify-time-pin', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(tempSessionToken ? { 'Authorization': `Bearer ${tempSessionToken}` } : {})
+          },
+          body: JSON.stringify({ pin: cleanPin })
+        });
 
-          const data = await response.json().catch(() => null);
-          if (response.ok && data?.success) {
-            isVerified = true;
+        const data = await response.json().catch(() => null);
+        if (response.ok && data?.success) {
+          isVerified = true;
+          if (typeof data.adminSessionToken === 'string') {
+            signedAdminToken = data.adminSessionToken;
+            setTempSessionToken(data.adminSessionToken);
           }
-        } catch (netErr) {
-          console.warn('[Admin PIN] Server verification fetch warn:', netErr);
         }
+      } catch (netErr) {
+        console.warn('[Admin PIN] Server verification fetch warn:', netErr);
       }
 
       if (isVerified) {
@@ -365,7 +368,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         } else {
           // If Pattern Lock is explicitly disabled by admin (or default disabled), advance directly to dashboard
           setPatternLockEnabled(false);
-          const tokenToSave = tempSessionToken || 'zst_admin_token_' + Date.now();
+          const tokenToSave = signedAdminToken || tempSessionToken || 'zst_admin_token_' + Date.now();
           setAdminAuthToken(tokenToSave);
           setIsAdminLoggedIn(true);
           try {
@@ -409,7 +412,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
     setPatternSuccess('');
 
     try {
-      const res = await verifyPatternLock(drawnPattern);
+      const res: any = await verifyPatternLock(drawnPattern);
 
       if (res.verified) {
         setPatternStatus('success');
@@ -419,7 +422,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
           sessionStorage.setItem('zst_admin_pattern_verified', 'true');
         } catch {}
 
-        const tokenToSave = tempSessionToken || 'zst_admin_token_' + Date.now();
+        const tokenToSave = res.adminSessionToken || tempSessionToken || 'zst_admin_token_' + Date.now();
         setAdminAuthToken(tokenToSave);
         setIsAdminLoggedIn(true);
         speakAdminVoice("Pattern verified. Welcome, Sir. Welcome to your Admin Dashboard.", true);

@@ -14,6 +14,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { uploadMediaToSupabase } from '../services/supabaseService';
+import { normalizeProductImage, handleImageError } from '../utils/imageUtils';
 
 interface MultiImageUploaderProps {
   label?: string;
@@ -247,8 +248,10 @@ export const MultiImageUploader: React.FC<MultiImageUploaderProps> = ({
               className="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 group h-28 flex flex-col justify-between"
             >
               <img 
-                src={imgUrl || undefined} 
+                src={normalizeProductImage(imgUrl, 'Uploaded Media', `Image ${idx + 1}`)} 
                 alt={`Uploaded ${idx + 1}`}
+                referrerPolicy="no-referrer"
+                onError={(e) => handleImageError(e, 'Uploaded Media', `Image ${idx + 1}`)}
                 className="w-full h-full object-cover" 
               />
               <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1 backdrop-blur-xs">

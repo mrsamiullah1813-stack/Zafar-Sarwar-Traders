@@ -1,6 +1,7 @@
-import { supabase, isSupabaseConfigured, initializeSupabaseRuntime } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, initializeSupabaseRuntime, isSupabaseQuotaExceeded, markSupabaseQuotaExceeded } from '../lib/supabase';
 export { isSupabaseConfigured, initializeSupabaseRuntime };
 import { getAdminAuthToken } from '../utils/storage';
+import { markInlineApiUnavailable } from '../utils/imageUtils';
 import { 
   Product, 
   ProductCategory, 
@@ -50,6 +51,72 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+let apiBackendUnavailableUntil = 0;
+
+export function isApiBackendUnavailable(): boolean {
+  return Date.now() < apiBackendUnavailableUntil;
+}
+
+export function markApiBackendUnavailable(cooldownMs: number = 300_000): void {
+  const next = Date.now() + Math.max(10_000, cooldownMs);
+  if (next > apiBackendUnavailableUntil) {
+    apiBackendUnavailableUntil = next;
+  }
+  markInlineApiUnavailable(cooldownMs);
+}
+
+export function resetApiBackendAvailability(): void {
+  apiBackendUnavailableUntil = 0;
+}
+
+export async function apiFetch(
+  input: string,
+  init?: RequestInit & { timeoutMs?: number }
+): Promise<Response | null> {
+  if (isApiBackendUnavailable()) {
+    return null;
+  }
+
+  const timeoutMs = init?.timeoutMs ?? 8_000;
+  const { timeoutMs: _ignored, ...fetchInit } = init || {};
+  const canAbort = typeof AbortController !== 'undefined' && !fetchInit.signal;
+  const controller = canAbort ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  try {
+    const res = await fetch(input, controller ? { ...fetchInit, signal: controller.signal } : fetchInit);
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+    if (res.status === 402) {
+      markSupabaseQuotaExceeded(60_000);
+    }
+
+    // Static hosting / SPA rewrite returns HTML (404 or 200 index.html) for /api/* routes
+    if (contentType.includes('text/html')) {
+      markApiBackendUnavailable(300_000);
+      return null;
+    }
+
+    if (
+      res.status === 404 &&
+      (!contentType.includes('application/json') ||
+        input === '/api/bootstrap' ||
+        input === '/api/db/products' ||
+        input === '/api/db/categories' ||
+        input === '/api/db/brands')
+    ) {
+      markApiBackendUnavailable(300_000);
+      return null;
+    }
+
+    return res;
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 // =========================================================
 // ERROR FORMATTER & ROBUST DIRECT SUPABASE UPSERT
 // =========================================================
@@ -58,7 +125,10 @@ export function formatSupabaseError(error: any): string {
   if (!error) return 'Unknown database error occurred.';
   const msg = typeof error === 'string' ? error : (error.message || JSON.stringify(error));
   const lower = msg.toLowerCase();
-  if (lower.includes('categories_slug_key') || lower.includes('duplicate key value') && lower.includes('slug')) {
+  if (lower.includes('402') || lower.includes('exceed_egress_quota') || lower.includes('egress quota')) {
+    return 'Supabase egress quota is temporarily exceeded (HTTP 402). Showing cached/local data until Supabase quota resets or billing is updated.';
+  }
+  if (lower.includes('categories_slug_key') || (lower.includes('duplicate key value') && lower.includes('slug'))) {
     return 'A category with this URL slug already exists. Please choose a distinct category name or slug.';
   }
   if (lower.includes('row-level security') || lower.includes('violates row-level') || lower.includes('rls')) {
@@ -887,8 +957,8 @@ export async function fetchBootstrapCatalogFromServer(forceRefresh: boolean = fa
 
   bootstrapInFlightPromise = (async () => {
     try {
-      const res = await fetch('/api/bootstrap', forceRefresh ? { cache: 'no-store' } : undefined);
-      if (!res.ok) return null;
+      const res = await apiFetch('/api/bootstrap', forceRefresh ? { cache: 'no-store' } : undefined);
+      if (!res || !res.ok) return null;
       const json = await res.json();
       if (!json || json.success === false) return null;
 
@@ -946,8 +1016,8 @@ export async function fetchBootstrapCatalogFromServer(forceRefresh: boolean = fa
 export async function fetchProductsFromSupabase(): Promise<Product[] | null> {
   // 1. Prefer cached, slimmed & compressed backend endpoint first (avoids 20MB raw base64 downloads)
   try {
-    const res = await fetch('/api/db/products');
-    if (res.ok) {
+    const res = await apiFetch('/api/db/products');
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data) && json.data.length > 0) {
         return json.data.map(mapDbProductToProduct);
@@ -994,18 +1064,20 @@ export async function upsertProductInSupabase(product: Product | Product[]): Pro
   // 1. Try server proxy first
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch('/api/db/products/upsert', {
+    const res = await apiFetch('/api/db/products/upsert', {
       method: 'POST',
       headers,
       body: JSON.stringify({ products: list })
     });
-    const result = await res.json().catch(() => null);
-    if (res.ok && (!result || result.success !== false)) {
-      console.log(`[Supabase API] Upserted ${list.length} product(s) successfully`);
-      return { success: true };
-    }
-    if (result && result.error) {
-      console.warn(`[Supabase API] Proxy returned error: ${result.error}, trying direct SDK fallback...`);
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Upserted ${list.length} product(s) successfully`);
+        return { success: true };
+      }
+      if (result && result.error) {
+        console.warn(`[Supabase API] Proxy returned error: ${result.error}, trying direct SDK fallback...`);
+      }
     }
   } catch (err: any) {
     console.warn('[Supabase API] Proxy product upsert network exception, trying direct Supabase SDK fallback...');
@@ -1032,14 +1104,16 @@ export async function deleteProductFromSupabase(productId: string): Promise<{ su
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(`/api/db/products/${encodeURIComponent(productId)}`, {
+    const res = await apiFetch(`/api/db/products/${encodeURIComponent(productId)}`, {
       method: 'DELETE',
       headers
     });
-    const result = await res.json().catch(() => null);
-    if (res.ok && (!result || result.success !== false)) {
-      console.log(`[Supabase API] Deleted product ID: ${productId}`);
-      return { success: true };
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Deleted product ID: ${productId}`);
+        return { success: true };
+      }
     }
   } catch (err: any) {}
 
@@ -1063,8 +1137,8 @@ export async function deleteProductFromSupabase(productId: string): Promise<{ su
 export async function fetchCategoriesFromSupabase(): Promise<ProductCategory[] | null> {
   // 1. Prefer cached, slimmed & compressed backend endpoint first
   try {
-    const res = await fetch('/api/db/categories');
-    if (res.ok) {
+    const res = await apiFetch('/api/db/categories');
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data) && json.data.length > 0) {
         const mappedCategories: ProductCategory[] = json.data.map((r: any, idx: number) => mapDbCategoryToCategory(r, idx));
@@ -1116,22 +1190,46 @@ export async function upsertCategoryInSupabase(category: ProductCategory | Produ
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch('/api/db/categories/upsert', {
+    const res = await apiFetch('/api/db/categories/upsert', {
       method: 'POST',
       headers,
       body: JSON.stringify({ categories: list })
     });
-    const result = await res.json().catch(() => null);
-    if (!res.ok || (result && result.success === false)) {
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Upserted ${list.length} category/categories successfully`);
+        return { success: true };
+      }
       const errMsg = result?.error || (res.statusText ? `${res.statusText} (${res.status})` : `Server returned error ${res.status}`);
-      const err = formatSupabaseError(errMsg);
-      console.error(`[Supabase API] Category upsert failed: ${err}`);
-      return { success: false, error: err };
+      console.warn(`[Supabase API] Category proxy returned error: ${errMsg}, trying direct SDK fallback...`);
     }
-    console.log(`[Supabase API] Upserted ${list.length} category/categories successfully`);
-    return { success: true };
   } catch (err: any) {
-    return { success: false, error: formatSupabaseError(err?.message || String(err)) };
+    console.warn('[Supabase API] Category proxy exception, trying direct SDK fallback...');
+  }
+
+  try {
+    const payloads = list.map((c, idx) => ({
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      description: c.description || '',
+      image: c.image || '',
+      banner_image: c.bannerImage || null,
+      icon_image: c.iconImage || null,
+      icon: c.iconName || 'Grid',
+      badge: c.badge || null,
+      group_name: c.group || 'sanitary',
+      is_featured: Boolean(c.isFeatured),
+      show_on_homepage: c.showOnHomepage !== false,
+      is_active: c.isActive !== false,
+      display_order: c.displayOrder ?? idx
+    }));
+    const directRes = await robustDirectSupabaseUpsert('categories', payloads, { onConflict: 'id' });
+    if (directRes.success) return { success: true };
+    return { success: false, error: directRes.error };
+  } catch (directErr: any) {
+    return { success: false, error: formatSupabaseError(directErr?.message || String(directErr)) };
   }
 }
 
@@ -1142,19 +1240,23 @@ export async function deleteCategoryFromSupabase(categoryId: string): Promise<{ 
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(`/api/db/categories/${encodeURIComponent(categoryId)}`, {
+    const res = await apiFetch(`/api/db/categories/${encodeURIComponent(categoryId)}`, {
       method: 'DELETE',
       headers
     });
-    const result = await res.json().catch(() => null);
-    if (!res.ok || (result && result.success === false)) {
-      const errMsg = result?.error || (res.statusText ? `${res.statusText} (${res.status})` : `Server returned error ${res.status}`);
-      const err = formatSupabaseError(errMsg);
-      console.error(`[Supabase API] Category delete failed: ${err}`);
-      return { success: false, error: err };
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Deleted category ID: ${categoryId}`);
+        return { success: true };
+      }
     }
-    console.log(`[Supabase API] Deleted category ID: ${categoryId}`);
-    return { success: true };
+  } catch {}
+
+  try {
+    const { error } = await supabase.from('categories').delete().eq('id', categoryId);
+    if (!error) return { success: true };
+    return { success: false, error: formatSupabaseError(error.message) };
   } catch (err: any) {
     return { success: false, error: formatSupabaseError(err?.message || String(err)) };
   }
@@ -1167,8 +1269,8 @@ export async function deleteCategoryFromSupabase(categoryId: string): Promise<{ 
 export async function fetchBrandsFromSupabase(): Promise<ProductBrand[] | null> {
   // 1. Prefer cached, slimmed & compressed backend endpoint first
   try {
-    const res = await fetch('/api/db/brands');
-    if (res.ok) {
+    const res = await apiFetch('/api/db/brands');
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data) && json.data.length > 0) {
         return json.data.map((r: any, idx: number) => mapDbBrandToBrand(r, idx));
@@ -1213,22 +1315,42 @@ export async function upsertBrandInSupabase(brand: ProductBrand | ProductBrand[]
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch('/api/db/brands/upsert', {
+    const res = await apiFetch('/api/db/brands/upsert', {
       method: 'POST',
       headers,
       body: JSON.stringify({ brands: list })
     });
-    const result = await res.json().catch(() => null);
-    if (!res.ok || (result && result.success === false)) {
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Upserted ${list.length} brand(s) successfully`);
+        return { success: true };
+      }
       const errMsg = result?.error || (res.statusText ? `${res.statusText} (${res.status})` : `Server returned error ${res.status}`);
-      const err = formatSupabaseError(errMsg);
-      console.error(`[Supabase API] Brand upsert failed: ${err}`);
-      return { success: false, error: err };
+      console.warn(`[Supabase API] Brand proxy returned error: ${errMsg}, trying direct SDK fallback...`);
     }
-    console.log(`[Supabase API] Upserted ${list.length} brand(s) successfully`);
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: formatSupabaseError(err?.message || String(err)) };
+  } catch {
+    console.warn('[Supabase API] Brand proxy exception, trying direct SDK fallback...');
+  }
+
+  try {
+    const payloads = list.map((b, idx) => ({
+      id: b.id,
+      name: b.name,
+      slug: b.slug,
+      logo: b.logo || '',
+      banner_image: b.bannerImage || null,
+      description: b.description || '',
+      official_badge: b.officialBadge || null,
+      is_featured: Boolean(b.isFeatured),
+      is_active: b.isActive !== false,
+      display_order: b.displayOrder ?? idx
+    }));
+    const directRes = await robustDirectSupabaseUpsert('brands', payloads, { onConflict: 'id' });
+    if (directRes.success) return { success: true };
+    return { success: false, error: directRes.error };
+  } catch (directErr: any) {
+    return { success: false, error: formatSupabaseError(directErr?.message || String(directErr)) };
   }
 }
 
@@ -1239,19 +1361,23 @@ export async function deleteBrandFromSupabase(brandId: string): Promise<{ succes
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(`/api/db/brands/${encodeURIComponent(brandId)}`, {
+    const res = await apiFetch(`/api/db/brands/${encodeURIComponent(brandId)}`, {
       method: 'DELETE',
       headers
     });
-    const result = await res.json().catch(() => null);
-    if (!res.ok || (result && result.success === false)) {
-      const errMsg = result?.error || (res.statusText ? `${res.statusText} (${res.status})` : `Server returned error ${res.status}`);
-      const err = formatSupabaseError(errMsg);
-      console.error(`[Supabase API] Brand delete failed: ${err}`);
-      return { success: false, error: err };
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Deleted brand ID: ${brandId}`);
+        return { success: true };
+      }
     }
-    console.log(`[Supabase API] Deleted brand ID: ${brandId}`);
-    return { success: true };
+  } catch {}
+
+  try {
+    const { error } = await supabase.from('brands').delete().eq('id', brandId);
+    if (!error) return { success: true };
+    return { success: false, error: formatSupabaseError(error.message) };
   } catch (err: any) {
     return { success: false, error: formatSupabaseError(err?.message || String(err)) };
   }
@@ -1264,8 +1390,8 @@ export async function deleteBrandFromSupabase(brandId: string): Promise<{ succes
 export async function fetchHeroSettingsFromSupabase(): Promise<HeroSettings | null> {
   // 1. Prefer cached, compressed server proxy first
   try {
-    const res = await fetch('/api/db/hero-settings');
-    if (res.ok) {
+    const res = await apiFetch('/api/db/hero-settings');
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && json.data) {
         return mapDbHeroSettings(json.data);
@@ -1316,20 +1442,45 @@ export async function saveHeroSettingsToSupabase(settings: HeroSettings): Promis
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch('/api/db/hero-settings/upsert', {
+    const res = await apiFetch('/api/db/hero-settings/upsert', {
       method: 'POST',
       headers,
       body: JSON.stringify({ settings })
     });
-    const result = await res.json().catch(() => null);
-    if (!res.ok || (result && result.success === false)) {
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log('[Supabase API] Saved hero_settings successfully');
+        return { success: true };
+      }
       const errMsg = result?.error || (res.statusText ? `${res.statusText} (${res.status})` : `Server returned error ${res.status}`);
-      const err = formatSupabaseError(errMsg);
-      console.error(`[Supabase API] Hero settings save failed: ${err}`);
-      return { success: false, error: err };
+      console.warn(`[Supabase API] Hero proxy returned error: ${errMsg}, trying direct SDK fallback...`);
     }
-    console.log('[Supabase API] Saved hero_settings successfully');
-    return { success: true };
+  } catch {
+    console.warn('[Supabase API] Hero settings proxy exception, trying direct SDK fallback...');
+  }
+
+  try {
+    const directRes = await robustDirectSupabaseUpsert('hero_settings', [{
+      id: 'default',
+      is_enabled: settings.isEnabled !== false,
+      banners: settings.banners || [],
+      badge_text: settings.badgeText,
+      heading: settings.heading,
+      subheading: settings.subheading,
+      primary_btn_text: settings.primaryBtnText,
+      primary_btn_link: settings.primaryBtnLink,
+      enable_primary_btn: settings.enablePrimaryBtn !== false,
+      secondary_btn_text: settings.secondaryBtnText,
+      secondary_btn_link: settings.secondaryBtnLink,
+      enable_secondary_btn: settings.enableSecondaryBtn !== false,
+      bg_type: settings.bgType || 'ambient-dark',
+      hero_product_ids: settings.heroProductIds || [],
+      hero_mode: settings.heroMode || 'selected_or_featured',
+      updated_at: new Date().toISOString()
+    }], { onConflict: 'id' });
+    if (directRes.success) return { success: true };
+    return { success: false, error: directRes.error };
   } catch (err: any) {
     return { success: false, error: formatSupabaseError(err?.message || String(err)) };
   }
@@ -1352,14 +1503,14 @@ export async function fetchOrdersFromSupabase(customerId?: string): Promise<Cust
       ? (localStorage.getItem('zst_admin_token') || sessionStorage.getItem('zst_admin_token') || 'zst_admin_session') 
       : 'zst_admin_session';
     const url = `/api/db/orders${customerId ? `?customerId=${encodeURIComponent(customerId)}` : ''}`;
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       cache: 'no-store',
       headers: {
         'Authorization': `Bearer ${token}`,
         'x-admin-token': token
       }
     });
-    if (res.ok) {
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         console.log(`[Supabase Proxy] Loaded ${json.data.length} orders via server proxy`);
@@ -1419,11 +1570,11 @@ export async function fetchSingleOrderFromSupabase(orderId: string): Promise<Cus
   // 1. Attempt Server Proxy First (has service-role bypass, merges CMS disk store and Supabase DB)
   try {
     const token = typeof window !== 'undefined' ? localStorage.getItem('zst_admin_token') : null;
-    const res = await fetch(`/api/db/orders/${encodeURIComponent(cleanId)}`, {
+    const res = await apiFetch(`/api/db/orders/${encodeURIComponent(cleanId)}`, {
       cache: 'no-store',
       headers: token ? { 'Authorization': `Bearer ${token}` } : {}
     });
-    if (res.ok) {
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && json.data) {
         return mapDbOrderToCustomerOrder(json.data);
@@ -1678,18 +1829,20 @@ export async function createOrderInSupabase(order: CustomerOrder): Promise<{ suc
 
   // 1. Try server proxy first (authoritative pricing, delivery, coupon validation & secure DB transaction)
   try {
-    const res = await fetch('/api/db/orders/upsert', {
+    const res = await apiFetch('/api/db/orders/upsert', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ order: orderPayload, items: itemsPayload })
     });
-    const json = await res.json().catch(() => null);
-    if (res.ok && json?.success) {
-      console.log(`[Supabase Proxy] Successfully created order: ${order.id}`);
-      return { success: true };
-    } else if (json && json.success === false && json.error) {
-      console.warn(`[Supabase Proxy] Order creation rejected by server: ${json.error}`);
-      return { success: false, error: json.error };
+    if (res) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        console.log(`[Supabase Proxy] Successfully created order: ${order.id}`);
+        return { success: true };
+      } else if (json && json.success === false && json.error) {
+        console.warn(`[Supabase Proxy] Order creation rejected by server: ${json.error}`);
+        return { success: false, error: json.error };
+      }
     }
   } catch (proxyErr) {
     console.warn('[Supabase Proxy] Order creation proxy network attempt failed, trying secure RPC fallback:', proxyErr);
@@ -1756,16 +1909,18 @@ export async function trackCustomerOrderInSupabase(orderId: string, phoneNumber:
 
   // 1. Try server tracking endpoint first
   try {
-    const res = await fetch('/api/orders/track', {
+    const res = await apiFetch('/api/orders/track', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId, phoneNumber })
     });
-    const json = await res.json().catch(() => null);
-    if (res.ok && json?.success && json?.order) {
-      return { success: true, order: mapDbOrderToCustomerOrder(json.order) };
-    } else if (json && json.success === false && json.error) {
-      return { success: false, error: json.error };
+    if (res) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.order) {
+        return { success: true, order: mapDbOrderToCustomerOrder(json.order) };
+      } else if (json && json.success === false && json.error) {
+        return { success: false, error: json.error };
+      }
     }
   } catch (proxyErr) {
     console.warn('[Track Order] Server proxy attempt failed, falling back to direct RPC:', proxyErr);
@@ -1799,15 +1954,17 @@ export async function updateOrderStatusInSupabase(orderId: string, status: Custo
   // 1. Primary: Secure Server API Route
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(`/api/db/orders/${encodeURIComponent(orderId)}/status`, {
+    const res = await apiFetch(`/api/db/orders/${encodeURIComponent(orderId)}/status`, {
       method: 'PATCH',
       headers,
       body: JSON.stringify({ status, note })
     });
-    const result = await res.json().catch(() => null);
-    if (res.ok && result && result.success !== false) {
-      console.log(`[Supabase API] Updated order ${orderId} to status: ${status}`);
-      return { success: true };
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && result && result.success !== false) {
+        console.log(`[Supabase API] Updated order ${orderId} to status: ${status}`);
+        return { success: true };
+      }
     }
   } catch (err: any) {
     console.warn(`[Supabase API] Proxy status update notice for order ${orderId}:`, err?.message || err);
@@ -1898,15 +2055,17 @@ export async function updateOrderPaymentStatusInSupabase(
   // 1. Primary: Secure Server API Route
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(`/api/db/orders/${encodeURIComponent(orderId)}/payment-status`, {
+    const res = await apiFetch(`/api/db/orders/${encodeURIComponent(orderId)}/payment-status`, {
       method: 'PATCH',
       headers,
       body: JSON.stringify({ paymentStatus, orderStatus, note, rejectionReason, verifiedBy })
     });
-    const result = await res.json().catch(() => null);
-    if (res.ok && result && result.success !== false) {
-      console.log(`[Supabase API] Updated order ${orderId} payment status: ${paymentStatus}`);
-      return { success: true };
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && result && result.success !== false) {
+        console.log(`[Supabase API] Updated order ${orderId} payment status: ${paymentStatus}`);
+        return { success: true };
+      }
     }
   } catch (err: any) {
     console.warn(`[Supabase API] Proxy payment status update notice for order ${orderId}:`, err?.message || err);
@@ -2016,20 +2175,32 @@ export async function deleteOrderFromSupabase(orderId: string): Promise<{ succes
   await initializeSupabaseRuntime();
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(`/api/db/orders/${encodeURIComponent(orderId)}`, {
+    const res = await apiFetch(`/api/db/orders/${encodeURIComponent(orderId)}`, {
       method: 'DELETE',
       headers
     });
-    const json = await res.json().catch(() => null);
-    if (!res.ok || (json && json.success === false)) {
+    if (res) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && (!json || json.success !== false)) {
+        console.log(`[Supabase API] Storage optimization complete for order ${orderId}`);
+        return { success: true };
+      }
       const errMsg = json?.error || (res.statusText ? `${res.statusText} (${res.status})` : `Server returned error ${res.status}`);
       return { success: false, error: formatSupabaseError(errMsg) };
     }
-    console.log(`[Supabase API] Storage optimization complete for order ${orderId}`);
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: formatSupabaseError(err?.message || String(err)) };
+  } catch {}
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { error } = await supabase.from('orders').delete().eq('id', orderId);
+      if (!error) return { success: true };
+      return { success: false, error: formatSupabaseError(error.message) };
+    } catch (err: any) {
+      return { success: false, error: formatSupabaseError(err?.message || String(err)) };
+    }
   }
+
+  return { success: false, error: 'Order endpoint unavailable.' };
 }
 
 export async function fetchPaymentMethodsFromSupabase(): Promise<PaymentMethodConfig[] | null> {
@@ -2073,8 +2244,8 @@ export async function fetchPaymentMethodsFromSupabase(): Promise<PaymentMethodCo
 
   // 3. Server API fallback
   try {
-    const res = await fetch('/api/payment-methods', { cache: 'no-store' });
-    if (res.ok) {
+    const res = await apiFetch('/api/payment-methods', { cache: 'no-store' });
+    if (res && res.ok) {
       const data = await res.json().catch(() => null);
       if (data && data.success && Array.isArray(data.data) && data.data.length > 0) {
         return data.data;
@@ -2093,7 +2264,7 @@ export async function savePaymentMethodsToSupabase(methods: PaymentMethodConfig[
   // 1. Try server admin proxy
   try {
     const headers = await getAuthHeaders();
-    await fetch('/api/admin/payment-methods', {
+    await apiFetch('/api/admin/payment-methods', {
       method: 'POST',
       headers,
       body: JSON.stringify({ methods })
@@ -2153,8 +2324,8 @@ export async function fetchDeliveryCitiesFromSupabase(): Promise<CityDeliveryInf
 
   // 2. Server Proxy Fallback
   try {
-    const res = await fetch('/api/db/delivery-cities', { cache: 'no-store' });
-    if (res.ok) {
+    const res = await apiFetch('/api/db/delivery-cities', { cache: 'no-store' });
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         console.log(`[Supabase Proxy] Loaded ${json.data.length} delivery cities via server proxy`);
@@ -2178,19 +2349,23 @@ export async function deleteDeliveryCityFromSupabase(cityId: string): Promise<{ 
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(`/api/db/delivery-cities/${encodeURIComponent(cityId)}`, {
+    const res = await apiFetch(`/api/db/delivery-cities/${encodeURIComponent(cityId)}`, {
       method: 'DELETE',
       headers
     });
-    const result = await res.json().catch(() => null);
-    if (!res.ok || (result && result.success === false)) {
-      const errMsg = result?.error || (res.statusText ? `${res.statusText} (${res.status})` : `Server returned error ${res.status}`);
-      const err = formatSupabaseError(errMsg);
-      console.error(`[Supabase API] Delivery city delete failed: ${err}`);
-      return { success: false, error: err };
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Deleted delivery city ID: ${cityId}`);
+        return { success: true };
+      }
     }
-    console.log(`[Supabase API] Deleted delivery city ID: ${cityId}`);
-    return { success: true };
+  } catch {}
+
+  try {
+    const { error } = await supabase.from('delivery_cities').delete().eq('id', cityId);
+    if (!error) return { success: true };
+    return { success: false, error: formatSupabaseError(error.message) };
   } catch (err: any) {
     return { success: false, error: formatSupabaseError(err?.message || String(err)) };
   }
@@ -2202,20 +2377,37 @@ export async function saveDeliveryCitiesToSupabase(cities: CityDeliveryInfo[]): 
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch('/api/db/delivery-cities/upsert', {
+    const res = await apiFetch('/api/db/delivery-cities/upsert', {
       method: 'POST',
       headers,
       body: JSON.stringify({ cities })
     });
-    const result = await res.json().catch(() => null);
-    if (!res.ok || (result && result.success === false)) {
-      const errMsg = result?.error || (res.statusText ? `${res.statusText} (${res.status})` : `Server returned error ${res.status}`);
-      const err = formatSupabaseError(errMsg);
-      console.error(`[Supabase API] Delivery cities save failed: ${err}`);
-      return { success: false, error: err };
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Saved ${cities.length} delivery cities successfully`);
+        return { success: true };
+      }
     }
-    console.log(`[Supabase API] Saved ${cities.length} delivery cities successfully`);
-    return { success: true };
+  } catch {}
+
+  try {
+    const payloads = cities.map((c, idx) => ({
+      id: c.id,
+      name: c.cityName,
+      city_name: c.cityName,
+      area_town: c.areaTown || null,
+      fee: Number(c.deliveryFee ?? 0),
+      delivery_fee: Number(c.deliveryFee ?? 0),
+      base_fee: Number(c.baseFee ?? c.deliveryFee ?? 0),
+      active: c.isEnabled !== false,
+      enabled: c.isEnabled !== false,
+      estimated_days: c.estimatedDays || '2-4 Days',
+      display_order: c.displayOrder ?? idx
+    }));
+    const directRes = await robustDirectSupabaseUpsert('delivery_cities', payloads, { onConflict: 'id' });
+    if (directRes.success) return { success: true };
+    return { success: false, error: directRes.error };
   } catch (err: any) {
     return { success: false, error: formatSupabaseError(err?.message || String(err)) };
   }
@@ -2242,8 +2434,8 @@ function getSiteSettingColumnName(key: string): string | null {
 export async function fetchSiteSettingFromSupabase<T>(key: string): Promise<T | null> {
   // 1. Prefer cached & compressed server proxy first
   try {
-    const res = await fetch(`/api/db/site-settings/${encodeURIComponent(key)}`);
-    if (res.ok) {
+    const res = await apiFetch(`/api/db/site-settings/${encodeURIComponent(key)}`);
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && json.data !== undefined && json.data !== null) {
         return json.data as T;
@@ -2360,18 +2552,20 @@ export async function saveSiteSettingToSupabase(key: string, value: any): Promis
   // 1. Try server proxy first
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch('/api/db/site-settings/upsert', {
+    const res = await apiFetch('/api/db/site-settings/upsert', {
       method: 'POST',
       headers,
       body: JSON.stringify({ key, value })
     });
-    const result = await res.json().catch(() => null);
-    if (res.ok && (!result || result.success !== false)) {
-      console.log(`[Supabase API] Saved site_setting: ${key}`);
-      return { success: true };
-    }
-    if (result && result.error) {
-      console.warn(`[Supabase API] Server returned error for "${key}": ${result.error}, attempting direct SDK fallback...`);
+    if (res) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && (!result || result.success !== false)) {
+        console.log(`[Supabase API] Saved site_setting: ${key}`);
+        return { success: true };
+      }
+      if (result && result.error) {
+        console.warn(`[Supabase API] Server returned error for "${key}": ${result.error}, attempting direct SDK fallback...`);
+      }
     }
   } catch (err: any) {
     console.warn(`[Supabase API] Server proxy exception for "${key}", attempting direct SDK fallback...`);
@@ -2555,8 +2749,8 @@ export async function fetchAiKnowledgeFromSupabase(): Promise<AiCustomKnowledge[
 
   // 2. Server Proxy Fallback for ai-knowledge
   try {
-    const res = await fetch('/api/db/ai-knowledge', { cache: 'no-store' });
-    if (res.ok) {
+    const res = await apiFetch('/api/db/ai-knowledge', { cache: 'no-store' });
+    if (res && res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data) && json.data.length > 0) {
         console.log(`[Supabase Proxy] Loaded ${json.data.length} ai_knowledge records via server proxy`);
@@ -2602,14 +2796,16 @@ export async function upsertAiKnowledgeInSupabase(
   // 2. Backend Proxy upsert
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch('/api/db/ai-knowledge/upsert', {
+    const res = await apiFetch('/api/db/ai-knowledge/upsert', {
       method: 'POST',
       headers,
       body: JSON.stringify({ knowledge: list })
     });
-    const result = await res.json().catch(() => ({ success: false, error: res.statusText }));
-    if (!res.ok || !result.success) {
-      console.warn(`[Supabase API] /api/db/ai-knowledge/upsert warning: ${result.error}`);
+    if (res) {
+      const result = await res.json().catch(() => ({ success: false, error: res.statusText }));
+      if (!res.ok || !result.success) {
+        console.warn(`[Supabase API] /api/db/ai-knowledge/upsert warning: ${result.error}`);
+      }
     }
   } catch (proxyErr) {
     console.warn('[Supabase API] Proxy upsert error for ai_knowledge:', proxyErr);
@@ -2631,7 +2827,7 @@ export async function deleteAiKnowledgeFromSupabase(id: string): Promise<{ succe
   // 2. Server Proxy Delete
   try {
     const headers = await getAuthHeaders();
-    await fetch(`/api/db/ai-knowledge/${encodeURIComponent(id)}`, {
+    await apiFetch(`/api/db/ai-knowledge/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers
     });
@@ -2656,7 +2852,7 @@ export async function fetchAiAssistantConfigFromSupabase(): Promise<AiAssistantC
       isEnabled: true,
       aiName: "Zafar AI Shopping Assistant",
       welcomeMessage: "Welcome to Zafar Sarwar Traders. How can I assist you with your luxury sanitaryware, plumbing, or building material project today?",
-      selectedModel: "gemini-3.6-flash",
+      selectedModel: "gemini-4-hydrogen",
       theme: "dark-cyan",
       suggestedQuestions: [
         "Show me faucets under 10000",
@@ -2721,7 +2917,7 @@ export async function saveFittingBuilderConfigToSupabase(config: FittingBuilderC
   // 2. Also attempt backend proxy sync
   try {
     const headers = await getAuthHeaders();
-    await fetch('/api/db/fitting-builder', {
+    await apiFetch('/api/db/fitting-builder', {
       method: 'POST',
       headers,
       body: JSON.stringify({ config: cleanConfig })
@@ -2771,18 +2967,21 @@ export async function uploadPaymentProof(
 
     // 1. Try dedicated payment proof upload route
     try {
-      const res = await fetch('/api/payment-proof/upload', {
+      const res = await apiFetch('/api/payment-proof/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileData: base64String, fileName, mimeType })
+        body: JSON.stringify({ fileData: base64String, fileName, mimeType }),
+        timeoutMs: 20_000
       });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.success && json?.url) {
-        let fullUrl = json.url;
-        if (fullUrl.startsWith('/')) {
-          fullUrl = `${window.location.origin}${fullUrl}`;
+      if (res) {
+        const json = await res.json().catch(() => null);
+        if (res.ok && json?.success && json?.url) {
+          let fullUrl = json.url;
+          if (fullUrl.startsWith('/')) {
+            fullUrl = `${window.location.origin}${fullUrl}`;
+          }
+          return { url: fullUrl };
         }
-        return { url: fullUrl };
       }
     } catch (e) {
       console.warn('[Payment Proof] /api/payment-proof/upload notice:', e);
@@ -2850,7 +3049,7 @@ export async function uploadMediaToSupabase(
     // 1. Try secure backend upload proxy first (uses service role key on server or local static uploads)
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch('/api/db/upload', {
+      const res = await apiFetch('/api/db/upload', {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -2858,20 +3057,23 @@ export async function uploadMediaToSupabase(
           fileName,
           bucketName,
           mimeType
-        })
+        }),
+        timeoutMs: 20_000
       });
-      const json = await res.json().catch(() => null);
-      const chosenUrl = json?.supabaseUrl || json?.url || json?.dataUri;
-      if (res.ok && json?.success && chosenUrl) {
-        console.log(`[Storage] Upload SUCCESS via server backend: ${chosenUrl}`);
-        return { url: chosenUrl };
+      if (res) {
+        const json = await res.json().catch(() => null);
+        const chosenUrl = json?.supabaseUrl || json?.url || json?.dataUri;
+        if (res.ok && json?.success && chosenUrl) {
+          console.log(`[Storage] Upload SUCCESS via server backend: ${chosenUrl}`);
+          return { url: chosenUrl };
+        }
       }
     } catch (proxyErr) {
       console.warn('[Storage] Backend upload proxy attempt skipped/failed:', proxyErr);
     }
 
-    // 2. Direct Supabase SDK fallback if configured
-    if (isSupabaseConfigured && supabase) {
+    // 2. Direct Supabase SDK fallback if configured and not quota-blocked
+    if (isSupabaseConfigured && supabase && !isSupabaseQuotaExceeded()) {
       try {
         let fileBody: Blob;
         if (base64String.startsWith('data:')) {
@@ -2890,36 +3092,54 @@ export async function uploadMediaToSupabase(
         const filePath = `uploads/${fileName}`;
         let availableBuckets: string[] = [];
         try {
-          const { data: bList } = await supabase.storage.listBuckets();
-          if (bList && bList.length > 0) {
+          const { data: bList, error: bErr } = await supabase.storage.listBuckets();
+          if (bErr && String(bErr?.message || '').toLowerCase().includes('402')) {
+            markSupabaseQuotaExceeded(120_000);
+          } else if (bList && bList.length > 0) {
             availableBuckets = bList.map((b: any) => b.name);
           }
         } catch {}
 
-        const safeBucket = (bucketName || 'showroom-gallery').trim().toLowerCase().replace(/\s+/g, '-');
-        const candidateBuckets = Array.from(new Set([
-          safeBucket,
-          'showroom-gallery',
-          'gallery',
-          'product-media',
-          'media',
-          'public',
-          ...availableBuckets
-        ]));
+        if (!isSupabaseQuotaExceeded()) {
+          const safeBucket = (bucketName || 'showroom-gallery').trim().toLowerCase().replace(/\s+/g, '-');
+          const candidateBuckets = Array.from(new Set([
+            safeBucket,
+            'showroom-gallery',
+            'gallery',
+            'product-media',
+            'media',
+            'public',
+            ...availableBuckets
+          ]));
 
-        for (const b of candidateBuckets) {
-          try {
-            const { error: uploadErr } = await supabase.storage.from(b).upload(filePath, fileBody, {
-              cacheControl: '3600',
-              upsert: true
-            });
+          for (const b of candidateBuckets) {
+            if (isSupabaseQuotaExceeded()) break;
+            try {
+              const { error: uploadErr } = await supabase.storage.from(b).upload(filePath, fileBody, {
+                cacheControl: '3600',
+                upsert: true
+              });
 
-            if (!uploadErr) {
-              const { data: publicUrlData } = supabase.storage.from(b).getPublicUrl(filePath);
-              console.log(`[Supabase Direct SDK] Storage: Upload SUCCESS to "${b}". Public URL: ${publicUrlData.publicUrl}`);
-              return { url: publicUrlData.publicUrl };
-            }
-          } catch {}
+              if (!uploadErr) {
+                const { data: publicUrlData } = supabase.storage.from(b).getPublicUrl(filePath);
+                console.log(`[Supabase Direct SDK] Storage: Upload SUCCESS to "${b}". Public URL: ${publicUrlData.publicUrl}`);
+                return { url: publicUrlData.publicUrl };
+              }
+
+              const errStatus = (uploadErr as any)?.statusCode ?? (uploadErr as any)?.status;
+              const errMsg = String(uploadErr?.message || '').toLowerCase();
+              if (
+                errStatus === 402 ||
+                errMsg.includes('402') ||
+                errMsg.includes('exceed_egress_quota') ||
+                errMsg.includes('quota') ||
+                errMsg.includes('restricted')
+              ) {
+                markSupabaseQuotaExceeded(120_000);
+                break;
+              }
+            } catch {}
+          }
         }
       } catch (directSdkErr) {
         console.warn('[Supabase Direct SDK] Storage direct upload error:', directSdkErr);
@@ -2990,8 +3210,8 @@ export async function loadProductReviewsFromDatabase(productId?: string): Promis
       ? `/api/db/products/${encodeURIComponent(productId)}/reviews`
       : '/api/db/reviews';
       
-    const res = await fetch(endpoint);
-    if (res.ok) {
+    const res = await apiFetch(endpoint);
+    if (res && res.ok) {
       const data = await res.json().catch(() => null);
       if (data && data.success && Array.isArray(data.reviews)) {
         const serverReviews: ProductReview[] = data.reviews.map(mapDbReviewToProductReview);
@@ -3097,7 +3317,7 @@ export async function submitProductReviewToDatabase(payload: {
 
     // 1. Try server proxy endpoint first
     try {
-      const res = await fetch('/api/db/reviews', {
+      const res = await apiFetch('/api/db/reviews', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -3105,21 +3325,23 @@ export async function submitProductReviewToDatabase(payload: {
         body: JSON.stringify(payload)
       });
 
-      if (res.ok) {
-        const data = await res.json().catch(() => null);
-        if (data && data.success && data.review) {
-          const mapped = mapDbReviewToProductReview(data.review);
-          saveReviewToLocalCache(mapped);
-          if (typeof window !== 'undefined') {
-            try { window.dispatchEvent(new CustomEvent('product-reviews-updated', { detail: { productId: mapped.productId } })); } catch {}
+      if (res) {
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && data.success && data.review) {
+            const mapped = mapDbReviewToProductReview(data.review);
+            saveReviewToLocalCache(mapped);
+            if (typeof window !== 'undefined') {
+              try { window.dispatchEvent(new CustomEvent('product-reviews-updated', { detail: { productId: mapped.productId } })); } catch {}
+            }
+            return { success: true, review: mapped };
           }
-          return { success: true, review: mapped };
-        }
-      } else if (res.status !== 404) {
-        // Validation rejection from server (e.g. 400 Bad Request)
-        const errData = await res.json().catch(() => null);
-        if (errData?.error) {
-          return { success: false, error: errData.error };
+        } else if (res.status !== 404) {
+          // Validation rejection from server (e.g. 400 Bad Request)
+          const errData = await res.json().catch(() => null);
+          if (errData?.error) {
+            return { success: false, error: errData.error };
+          }
         }
       }
     } catch (serverErr) {

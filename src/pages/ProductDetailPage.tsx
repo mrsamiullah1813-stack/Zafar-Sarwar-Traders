@@ -41,7 +41,7 @@ import {
 import { getActivePaintShades, hasActivePaintShades } from '../utils/paintShadeUtils';
 import { getProductSlug, getCategorySlug } from '../utils/slugUtils';
 import { navigateBackFromProduct } from '../utils/navigationHistory';
-import { normalizeProductImage, normalizeProductImages, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { normalizeProductImage, normalizeProductImages, resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 import { ProductReviewsSection } from '../components/ProductReviewsSection';
 import { ProductCardRating } from '../components/ProductCardRating';
 import { ProductLikeButton } from '../components/ProductLikeButton';
@@ -245,8 +245,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
   // Normalize all existing images for this product (NO fake images generated)
   const mediaImages = useMemo(() => {
-    const imgs = normalizeProductImages(product.images, product.image, product.category, product.name);
-    return imgs.length > 0 ? imgs : [resolveProductImage(product)];
+    const primary = resolveProductImage(product);
+    const fallbacks = getProductImageFallbacks(product);
+    const imgs = normalizeProductImages(fallbacks, primary, product.category, product.name);
+    return imgs.length > 0 ? imgs : [primary];
   }, [product]);
 
   // Brand & Category resolution
@@ -563,15 +565,21 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                           }`}
                           title={`View image ${idx + 1}`}
                         >
-                          <img
-                            src={normalizeProductImage(img, product.category, product.name)}
-                            alt={`${product.name} view ${idx + 1}`}
-                            referrerPolicy="no-referrer"
-                            loading="lazy"
-                            decoding="async"
-                            onError={(e) => handleImageError(e, product.category, product.name)}
-                            className="w-full h-full object-contain"
-                          />
+                          {(() => {
+                            const thumbSrc = normalizeProductImage(img, product.category, product.name);
+                            return (
+                              <img
+                                key={`${product.id}-thumb-${idx}-${thumbSrc}`}
+                                src={thumbSrc}
+                                alt={`${product.name} view ${idx + 1}`}
+                                referrerPolicy="no-referrer"
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
+                                className="w-full h-full object-contain"
+                              />
+                            );
+                          })()}
                         </button>
                       );
                     })}
@@ -586,23 +594,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   onTouchEnd={handleTouchEnd}
                 >
                   <img
+                    key={`${product.id}-${selectedImageIndex}-${mediaImages[selectedImageIndex] || mediaImages[0]}`}
                     src={normalizeProductImage(mediaImages[selectedImageIndex] || mediaImages[0], product.category, product.name)}
                     alt={`${product.name} - ${product.category || 'Sanitaryware & Building Materials'} | Zafar Sarwar Traders`}
                     referrerPolicy="no-referrer"
                     loading="eager"
                     decoding="async"
-                    onError={(e) => {
-                      const target = e.currentTarget;
-                      target.onerror = null;
-                      const altList = Array.isArray(product.images)
-                        ? product.images.filter((i: any) => typeof i === 'string' && i.trim().length > 3 && !target.src.includes(i))
-                        : [];
-                      if (altList.length > 0) {
-                        target.src = normalizeProductImage(altList[0], product.category, product.name);
-                        return;
-                      }
-                      handleImageError(e, product.category, product.name);
-                    }}
+                    onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
                     className="max-h-[460px] max-w-full object-contain filter drop-shadow-sm transition-transform duration-300 group-hover:scale-105 cursor-zoom-in"
                     onClick={() => setIsZoomModalOpen(true)}
                   />
@@ -1369,7 +1367,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         referrerPolicy="no-referrer"
                         loading="lazy"
                         decoding="async"
-                        onError={(e) => handleImageError(e, rel.category, rel.name)}
+                        onError={(e) => handleImageError(e, rel.category, rel.name, getProductImageFallbacks(rel), 'product')}
                         className="max-h-full max-w-full object-contain filter group-hover:scale-105 transition-transform"
                       />
                       <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5">
@@ -1432,10 +1430,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             {/* Modal Image */}
             <div className="flex-1 p-4 sm:p-8 flex items-center justify-center bg-[#fafafa] overflow-hidden min-h-[300px]">
               <img
+                key={`zoom-${product.id}-${selectedImageIndex}-${mediaImages[selectedImageIndex] || mediaImages[0]}`}
                 src={normalizeProductImage(mediaImages[selectedImageIndex] || mediaImages[0], product.category, product.name)}
                 alt={product.name}
                 decoding="async"
                 referrerPolicy="no-referrer"
+                onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
                 className="max-h-[70vh] max-w-full object-contain filter drop-shadow-md"
               />
             </div>
@@ -1452,13 +1452,21 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                       selectedImageIndex === idx ? 'border-slate-900 ring-2 ring-slate-900/20' : 'border-slate-200 opacity-60 hover:opacity-100'
                     }`}
                   >
-                    <img
-                      src={normalizeProductImage(img, product.category, product.name)}
-                      alt={`Thumbnail ${idx + 1}`}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-contain"
-                    />
+                    {(() => {
+                      const zoomThumbSrc = normalizeProductImage(img, product.category, product.name);
+                      return (
+                        <img
+                          key={`zoom-thumb-${product.id}-${idx}-${zoomThumbSrc}`}
+                          src={zoomThumbSrc}
+                          alt={`Thumbnail ${idx + 1}`}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
+                          className="w-full h-full object-contain"
+                        />
+                      );
+                    })()}
                   </button>
                 ))}
               </div>

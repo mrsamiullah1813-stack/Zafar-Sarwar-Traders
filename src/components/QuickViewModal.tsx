@@ -35,7 +35,7 @@ import {
 import { Product, BusinessConfig, ProductVariant, PaintShade, AppliedCouponState } from '../types';
 import { ProductShareButton } from './ProductShareButton';
 import { getProductSlug } from '../utils/slugUtils';
-import { normalizeProductImage, normalizeProductImages, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { normalizeProductImage, normalizeProductImages, resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 import { VideoPlayer } from './VideoPlayer';
 import { ProductDeliveryEstimator, DeliveryDetailsPayload } from './ProductDeliveryEstimator';
 import { ProductSaleBadge } from './ProductSaleBadge';
@@ -172,11 +172,11 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
         if (def.image && def.image.trim() !== '') {
           setCustomActiveImage(def.image);
         } else {
-          setCustomActiveImage(product.image);
+          setCustomActiveImage(resolveProductImage(product));
         }
       } else {
         setSelectedVariantObj(null);
-        setCustomActiveImage(product.image);
+        setCustomActiveImage(resolveProductImage(product));
       }
 
       // Initialize active paint shades if configured
@@ -257,13 +257,13 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
   const primaryResolvedImg = resolveProductImage(product);
   const rawList: string[] = [
     primaryResolvedImg,
-    ...(product.images && Array.isArray(product.images) ? product.images.filter(img => img && img !== primaryResolvedImg && img !== product.image) : []),
+    ...(product.images && Array.isArray(product.images) ? product.images.filter(img => img && img !== primaryResolvedImg) : []),
     ...variantImages.map(v => v.url).filter(u => u !== primaryResolvedImg && !(product.images || []).includes(u)),
     ...shadeImages.map(s => s.url).filter(u => u !== primaryResolvedImg && !(product.images || []).includes(u))
   ];
-  const galleryImages: string[] = normalizeProductImages(rawList, product.image, product.category, product.name);
+  const galleryImages: string[] = normalizeProductImages(rawList, primaryResolvedImg, product.category, product.name);
 
-  const rawActive = customActiveImage || galleryImages[selectedImageIndex] || product.image;
+  const rawActive = customActiveImage || galleryImages[selectedImageIndex] || primaryResolvedImg;
   const currentImage = normalizeProductImage(rawActive, product.category, product.name);
 
   const rawPhone = config?.whatsapp || config?.phone || '923108002863';
@@ -497,12 +497,13 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
                 className="relative rounded-2xl bg-slate-950 border border-slate-800/90 overflow-hidden group h-72 sm:h-96 flex items-center justify-center cursor-pointer shadow-xl"
               >
                 <img
+                  key={`${product.id}-${currentImage}`}
                   src={currentImage}
                   alt={`${product.name} - Detailed Specification | Zafar Sarwar Traders Luxury Sanitaryware Pakistan`}
                   loading="eager"
                   decoding="async"
                   referrerPolicy="no-referrer"
-                  onError={(e) => handleImageError(e, product.category, product.name)}
+                  onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent opacity-50 pointer-events-none" />
@@ -594,15 +595,21 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
                             : 'border-slate-800 opacity-60 hover:opacity-100'
                         }`}
                       >
-                        <img 
-                          src={normalizeProductImage(img, product.category, product.name)} 
-                          alt="" 
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer" 
-                          onError={(e) => handleImageError(e, product.category, product.name)}
-                          className="w-full h-full object-cover" 
-                        />
+                        {(() => {
+                          const thumbSrc = normalizeProductImage(img, product.category, product.name);
+                          return (
+                            <img 
+                              key={`${product.id}-thumb-${idx}-${thumbSrc}`}
+                              src={thumbSrc} 
+                              alt="" 
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer" 
+                              onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
+                              className="w-full h-full object-cover" 
+                            />
+                          );
+                        })()}
                         {matchedVariant && (
                           <span className="absolute bottom-0 inset-x-0 bg-indigo-600/90 text-white text-[8px] font-bold text-center truncate px-0.5">
                             {matchedVariant.label}

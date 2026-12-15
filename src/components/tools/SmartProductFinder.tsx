@@ -15,6 +15,7 @@ import {
   Zap
 } from 'lucide-react';
 import { Product, BusinessConfig, SmartToolsSettings } from '../../types';
+import { resolveProductImage, getProductImageFallbacks, handleImageError } from '../../utils/imageUtils';
 
 interface SmartProductFinderProps {
   products: Product[];
@@ -355,8 +356,10 @@ export function SmartProductFinder({
               <div>
                 <div className="relative aspect-square rounded-xl bg-slate-950 overflow-hidden mb-3 border border-slate-800/80">
                   <img
-                    src={prod.image || "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&q=80&w=400"}
+                    src={resolveProductImage(prod)}
                     alt={prod.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImageError(e, prod.category, prod.name, getProductImageFallbacks(prod))}
                     className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform duration-300"
                     loading="lazy"
                   />

@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
-import { motion } from 'motion/react';
 import { ShieldCheck, Award } from 'lucide-react';
 import { ProductBrand, Product } from '../types';
 import { CinematicSection } from './cinematic/CinematicSection';
+import { resolveSectionImage, getSectionFallbackCandidates, handleImageError } from '../utils/imageUtils';
 
 interface BrandsSectionProps {
   brands: ProductBrand[];
@@ -60,30 +60,15 @@ export const BrandsSection: React.FC<BrandsSectionProps> = ({
           </div>
         </div>
 
-        {/* Brands Grid - DISPLAY ONLY (Non-clickable, no pointer cursor) */}
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.1 }}
-          variants={{
-            hidden: { opacity: 0 },
-            visible: {
-              opacity: 1,
-              transition: { staggerChildren: 0.05 }
-            }
-          }}
-          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-6"
-        >
+        {/* Brands Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-6">
           {activeBrands.map((brand) => {
             const count = brandCounts[brand.id] || 0;
+            const resolvedLogo = resolveSectionImage(brand.logo, 'brand', 'Brand', brand.name, brand.bannerImage ? [brand.bannerImage] : []);
 
             return (
-              <motion.div
+              <div
                 key={brand.id}
-                variants={{
-                  hidden: { opacity: 0, scale: 0.95, y: 15 },
-                  visible: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.4 } }
-                }}
                 className={onSelectBrand ? "cursor-pointer" : "cursor-default select-none"}
                 onClick={() => onSelectBrand && onSelectBrand(brand)}
               >
@@ -92,11 +77,13 @@ export const BrandsSection: React.FC<BrandsSectionProps> = ({
                   {/* Brand Logo Container */}
                   <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-950 border border-slate-800 p-2 overflow-hidden flex items-center justify-center mb-3 shrink-0">
                     <img
-                      src={brand.logo || 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=300&q=80'}
+                      key={`${brand.id}-${resolvedLogo}`}
+                      src={resolvedLogo}
                       alt={brand.name}
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
                       referrerPolicy="no-referrer"
+                      onError={(e) => handleImageError(e, 'Brand', brand.name, getSectionFallbackCandidates('brand', 'Brand', brand.name), 'brand')}
                       className="w-full h-full object-cover rounded-lg pointer-events-none"
                     />
                   </div>
@@ -124,10 +111,10 @@ export const BrandsSection: React.FC<BrandsSectionProps> = ({
                   </div>
 
                 </div>
-              </motion.div>
+              </div>
             );
           })}
-        </motion.div>
+        </div>
 
       </div>
     </CinematicSection>

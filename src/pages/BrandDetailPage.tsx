@@ -8,7 +8,7 @@ import { ProductLikeButton } from '../components/ProductLikeButton';
 import { ProductShareButton } from '../components/ProductShareButton';
 import { getProductPricingDetails, buildProductWhatsAppOrderUrl } from '../utils/pricingUtils';
 import { getProductSlug } from '../utils/slugUtils';
-import { normalizeProductImage, resolveProductImage, handleImageError } from '../utils/imageUtils';
+import { resolveSectionImage, getSectionFallbackCandidates, resolveProductImage, getProductImageFallbacks, handleImageError } from '../utils/imageUtils';
 
 interface BrandDetailPageProps {
   brand: ProductBrand;
@@ -198,16 +198,21 @@ export const BrandDetailPage: React.FC<BrandDetailPageProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
             {/* Logo */}
             <div className="w-20 h-20 rounded-2xl bg-white p-2.5 flex items-center justify-center shrink-0 shadow-lg">
-              {brand.logo ? (
-                <img
-                  src={normalizeProductImage(brand.logo, brand.name)}
-                  alt={brand.name}
-                  loading="lazy"
-                  decoding="async"
-                  onError={(e) => handleImageError(e, brand.name)}
-                  className="max-h-full max-w-full object-contain"
-                />
-              ) : (
+              {brand.logo ? (() => {
+                const brandLogoSrc = resolveSectionImage(brand.logo, 'brand', 'Brand', brand.name, brand.bannerImage ? [brand.bannerImage] : []);
+                return (
+                  <img
+                    key={`brand-logo-${brand.id}-${brandLogoSrc}`}
+                    src={brandLogoSrc}
+                    alt={brand.name}
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="async"
+                    onError={(e) => handleImageError(e, 'Brand', brand.name, getSectionFallbackCandidates('brand', 'Brand', brand.name), 'brand')}
+                    className="max-h-full max-w-full object-contain"
+                  />
+                );
+              })() : (
                 <Award className="w-10 h-10 text-blue-600" />
               )}
             </div>
@@ -291,14 +296,21 @@ export const BrandDetailPage: React.FC<BrandDetailPageProps> = ({
                     className="relative w-full h-40 sm:h-56 bg-slate-50 p-2.5 sm:p-4 flex items-center justify-center cursor-pointer overflow-hidden"
                     onClick={() => onNavigate(`/product/${productSlug}`)}
                   >
-                    <img
-                      src={resolveProductImage(product)}
-                      alt={`${product.name} - ${brand.name} | Zafar Sarwar Traders Chiniot`}
-                      onError={(e) => handleImageError(e, product.category, product.name)}
-                      className="max-h-full max-w-full object-contain filter group-hover:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                      decoding="async"
-                    />
+                    {(() => {
+                      const prodImgSrc = resolveProductImage(product);
+                      return (
+                        <img
+                          key={`${product.id}-${prodImgSrc}`}
+                          src={prodImgSrc}
+                          alt={`${product.name} - ${brand.name} | Zafar Sarwar Traders Chiniot`}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, product.category, product.name, getProductImageFallbacks(product), 'product')}
+                          className="max-h-full max-w-full object-contain filter group-hover:scale-105 transition-transform duration-300"
+                          loading={prodImgSrc.startsWith('data:') ? 'eager' : 'lazy'}
+                          decoding="async"
+                        />
+                      );
+                    })()}
 
                     {pricing.isOnSale && (
                       <div className="absolute top-2 left-2 sm:top-3 sm:left-3">

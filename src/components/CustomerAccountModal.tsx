@@ -30,6 +30,7 @@ import { openWhatsAppLink } from '../utils/storage';
 import { saveCustomerProfile } from '../utils/customerStorage';
 import { fetchSingleOrderFromSupabase } from '../services/supabaseService';
 import { loadStoredOrders, saveStoredOrders } from '../utils/storage';
+import { normalizeProductImage, handleImageError } from '../utils/imageUtils';
 
 interface CustomerAccountModalProps {
   isOpen: boolean;
@@ -525,7 +526,13 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                         {selectedOrder.items?.map((item, idx) => (
                           <div key={item.productId || idx} className="flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-slate-800/80 text-xs">
                             <div className="flex items-center gap-3">
-                              <img src={item.image || 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&q=80&w=200'} alt={item.productName} className="w-10 h-10 object-contain bg-slate-950 rounded-lg p-1 border border-slate-800" />
+                              <img
+                                src={normalizeProductImage(item.image, 'Order Item', item.productName)}
+                                alt={item.productName}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => handleImageError(e, 'Order Item', item.productName)}
+                                className="w-10 h-10 object-contain bg-slate-950 rounded-lg p-1 border border-slate-800"
+                              />
                               <div>
                                 <p className="font-bold text-white">{item.productName}</p>
                                 <p className="text-[10px] text-slate-400">Qty: {item.quantity} × Rs. {(item.numericPrice ?? 0).toLocaleString()}</p>
