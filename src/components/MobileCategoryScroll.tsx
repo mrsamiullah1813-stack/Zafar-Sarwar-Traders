@@ -116,7 +116,7 @@ export const MobileCategoryScroll: React.FC<MobileCategoryScrollProps> = ({
                   onError={(e) => handleImageError(e, cat.name, cat.name, fallbacks, 'category')}
                 />
                 {cat.badge && (
-                  <span className="absolute top-0 right-0 px-1 py-0.2 bg-red-600 text-white text-[7.5px] font-black uppercase rounded-bl-md">
+                  <span className="absolute top-0 right-0 px-1 py-0.5 bg-red-600 text-white text-[7.5px] font-black uppercase rounded-bl-md">
                     {cat.badge}
                   </span>
                 )}

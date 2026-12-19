@@ -12,6 +12,8 @@ import {
   updateRetentionPolicy,
 } from "./aiBackupService.ts";
 import { syncLiveKnowledgeSnapshot } from "./aiKnowledgeEngine.ts";
+import { aiKeyManager } from "./aiKeyManager.ts";
+import { classifyGeminiError } from "./aiQuotaAndSecurity.ts";
 
 const EPHEMERAL_ADMIN_SECRET = crypto.randomBytes(32).toString("hex");
 
@@ -160,19 +162,28 @@ export function registerAiAdminRoutes(params: {
     return true;
   };
 
-  // GET Full System Health, Errors, Sync Status & Encrypted Backups
+  // GET Full System Health, Errors, Key Pool, Routing Policy, Sync Status & Encrypted Backups
   app.get("/api/admin/ai/monitor", requireStrictAdminAuth, async (req, res) => {
     try {
+      const geminiConfigured = aiKeyManager.hasAnyConfiguredKey();
       const [report, backups, retentionPolicy] = await Promise.all([
-        aiMonitor.getAdminDashboardReport(dbClient),
+        aiMonitor.getAdminDashboardReport(dbClient, geminiConfigured),
         listAiBackups(),
         getRetentionPolicy(),
       ]);
+
+      const keyPool = aiKeyManager.getAdminKeySummaries();
+      const enginePolicy = aiKeyManager.getModelPolicy(cmsDataStore?.zst_ai_assistant_config_v1?.selectedModel);
+      const activeKey = aiKeyManager.getActivePreferredKeySummary();
 
       return res.json({
         success: true,
         data: {
           ...report,
+          geminiConfigured,
+          activeKey,
+          keyPool,
+          enginePolicy,
           backups,
           retentionPolicy,
         },
@@ -181,6 +192,171 @@ export function registerAiAdminRoutes(params: {
       return res.status(500).json({
         success: false,
         error: err?.message || "Failed loading AI system monitor report.",
+      });
+    }
+  });
+
+  // =========================================================
+  // ADMIN MULTI-KEY VAULT & MODEL ROUTING CONTROLS
+  // =========================================================
+  app.get("/api/admin/ai/keys", requireStrictAdminAuth, (_req, res) => {
+    return res.json({
+      success: true,
+      data: {
+        keys: aiKeyManager.getAdminKeySummaries(),
+        activeKey: aiKeyManager.getActivePreferredKeySummary(),
+        enginePolicy: aiKeyManager.getModelPolicy(cmsDataStore?.zst_ai_assistant_config_v1?.selectedModel),
+      },
+    });
+  });
+
+  app.post("/api/admin/ai/keys", requireStrictAdminAuth, async (req, res) => {
+    try {
+      const { apiKey, label, cloudProjectId } = req.body || {};
+      const created = await aiKeyManager.addAdminKey({
+        apiKey: String(apiKey || ""),
+        label: typeof label === "string" ? label : undefined,
+        cloudProjectId: typeof cloudProjectId === "string" ? cloudProjectId : undefined,
+      });
+      return res.json({ success: true, data: created });
+    } catch (err: any) {
+      return res.status(err?.status || 400).json({
+        success: false,
+        error: err?.message || "Could not validate and save API key.",
+      });
+    }
+  });
+
+  app.post("/api/admin/ai/keys/:id/validate", requireStrictAdminAuth, async (req, res) => {
+    try {
+      const updated = await aiKeyManager.revalidateStoredKey(req.params.id);
+      return res.json({ success: true, data: updated });
+    } catch (err: any) {
+      return res.status(err?.status || 400).json({
+        success: false,
+        error: err?.message || "Key revalidation failed.",
+      });
+    }
+  });
+
+  app.patch("/api/admin/ai/keys/:id", requireStrictAdminAuth, async (req, res) => {
+    try {
+      const updated = await aiKeyManager.updateKeyConfig(req.params.id, {
+        isActive: typeof req.body?.isActive === "boolean" ? req.body.isActive : undefined,
+        label: typeof req.body?.label === "string" ? req.body.label : undefined,
+        cloudProjectId: typeof req.body?.cloudProjectId === "string" ? req.body.cloudProjectId : undefined,
+      });
+      return res.json({ success: true, data: updated });
+    } catch (err: any) {
+      return res.status(err?.status || 400).json({
+        success: false,
+        error: err?.message || "Failed updating key configuration.",
+      });
+    }
+  });
+
+  app.delete("/api/admin/ai/keys/:id", requireStrictAdminAuth, async (req, res) => {
+    try {
+      const deleted = await aiKeyManager.deleteAdminKey(req.params.id);
+      return res.json({ success: true, deleted });
+    } catch (err: any) {
+      return res.status(err?.status || 400).json({
+        success: false,
+        error: err?.message || "Failed deleting API key.",
+      });
+    }
+  });
+
+  app.post("/api/admin/ai/model-policy", requireStrictAdminAuth, async (req, res) => {
+    try {
+      const updated = await aiKeyManager.updateModelPolicy({
+        primaryModel: typeof req.body?.primaryModel === "string" ? req.body.primaryModel : undefined,
+        backupModels: Array.isArray(req.body?.backupModels) ? req.body.backupModels : undefined,
+        smartFlashLiteRouting:
+          typeof req.body?.smartFlashLiteRouting === "boolean"
+            ? req.body.smartFlashLiteRouting
+            : undefined,
+        allowAdditionalBackups:
+          typeof req.body?.allowAdditionalBackups === "boolean"
+            ? req.body.allowAdditionalBackups
+            : undefined,
+      });
+
+      if (cmsDataStore?.zst_ai_assistant_config_v1) {
+        cmsDataStore.zst_ai_assistant_config_v1.selectedModel = updated.primaryModel;
+        await persistDataStoreToDisk().catch(() => {});
+      }
+
+      return res.json({ success: true, data: updated });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Failed updating model routing policy.",
+      });
+    }
+  });
+
+  // Admin-only self-test endpoint supporting controlled fault injection for verification
+  app.post("/api/admin/ai/test-routing", requireStrictAdminAuth, async (req, res) => {
+    try {
+      const { prompt, mode = "general", faultInjections } = req.body || {};
+      const q = String(prompt || "Hello, confirm your active model and respond concisely.");
+      const decision = aiKeyManager.selectRouteForTurn({
+        text: q,
+        mode: String(mode),
+        needsComplexReasoning: mode === "planning" || mode === "budget",
+        catalogSelectedModel: cmsDataStore?.zst_ai_assistant_config_v1?.selectedModel,
+      });
+
+      const started = Date.now();
+      const exec = await aiKeyManager.executeWithFailover<string>({
+        modelChain: decision.modelChain,
+        requestedModel: decision.preferredModel,
+        source: "admin_routing_test",
+        faultInjections: Array.isArray(faultInjections) ? faultInjections : undefined,
+        operation: async ({ ai, model, signal }) => {
+          const r = await (ai.interactions.create as any)(
+            {
+              model,
+              input: q,
+              generation_config: {
+                max_output_tokens: 180,
+                thinking_level: model === "gemini-3.5-flash-lite" ? "minimal" : "low",
+              },
+              store: false,
+            },
+            { signal }
+          );
+          const replyText = String(r?.output_text || "").trim();
+          return {
+            data: replyText,
+            promptTokens: r?.usage?.total_input_tokens || Math.ceil(q.length / 4),
+            outputTokens: r?.usage?.total_output_tokens || Math.ceil(replyText.length / 4),
+          };
+        },
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          reply: exec.result,
+          requestedModel: exec.requestedModel,
+          modelUsed: exec.modelUsed,
+          usedBackupModel: exec.usedBackupModel,
+          keyRotated: exec.keyRotated,
+          maskedKey: exec.maskedKey,
+          attempts: exec.attempts,
+          failoverNotes: exec.failoverNotes,
+          routeReason: decision.reason,
+          latencyMs: Date.now() - started,
+        },
+      });
+    } catch (err: any) {
+      const classified = classifyGeminiError(err);
+      return res.status(classified.status).json({
+        success: false,
+        code: classified.code,
+        error: classified.message,
       });
     }
   });

@@ -562,7 +562,13 @@ export interface AiAssistantConfig {
   isEnabled: boolean;
   aiName: string;
   welcomeMessage: string;
-  selectedModel: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite' | 'gemini-3.1-pro-preview' | string;
+  selectedModel:
+    | 'gemini-4-hydrogen'
+    | 'gemini-3.5-flash-lite'
+    | 'gemini-3.1-pro-preview'
+    | 'gemini-4-argon'
+    | 'gemini-4-neon'
+    | string;
   apiKeyNotice?: string;
   theme: 'dark-cyan' | 'emerald-gold' | 'midnight-sapphire' | 'slate-glass' | string;
   suggestedQuestions: string[];

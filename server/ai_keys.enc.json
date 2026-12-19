@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-16T12:23:51.434Z",
+  "keys": [
+    {
+      "id": "key_env_primary",
+      "label": "Primary Environment Key",
+      "source": "env",
+      "cloudProjectId": "project-env-primary",
+      "maskedKey": "__AI****D6__",
+      "isActive": true,
+      "validationStatus": "valid",
+      "lastValidatedAt": "2026-12-16T11:26:18.649Z",
+      "lastError": null,
+      "lastErrorCode": null,
+      "lastUsedAt": "2026-12-16T12:23:51.133Z",
+      "requests": 76,
+      "successes": 61,
+      "errors": 15,
+      "quotaErrors": 0,
+      "promptTokens": 92406,
+      "outputTokens": 14263,
+      "consecutiveFailures": 0,
+      "circuitOpenUntilMs": 0,
+      "modelCooldowns": {},
+      "createdAt": "2026-12-16T11:26:18.649Z"
+    }
+  ]
+}

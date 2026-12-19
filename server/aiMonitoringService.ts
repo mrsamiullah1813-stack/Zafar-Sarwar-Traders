@@ -54,6 +54,42 @@ export interface SyncStatusSummary {
   };
 }
 
+export interface ModelUsageMetrics {
+  model: string;
+  requests: number;
+  successes: number;
+  errors: number;
+  quotaErrors: number;
+  fallbacksFrom: number;
+  fallbacksTo: number;
+  promptTokens: number;
+  outputTokens: number;
+  totalLatencyMs: number;
+  latencyCount: number;
+  lastUsedAt: string | null;
+  lastError: string | null;
+  cooldownUntilMs: number;
+}
+
+export interface RecentAiRequestLog {
+  id: string;
+  timestamp: string;
+  channel: "chat" | "stream" | "fast_path" | "cache_hit" | "tts" | "transcribe" | "consultant" | "visualizer";
+  mode: string;
+  routeReason: string;
+  requestedModel: string;
+  modelUsed: string;
+  maskedKeyId: string;
+  keyLabel: string;
+  fallbackUsed: boolean;
+  keyRotated: boolean;
+  cached: boolean;
+  latencyMs: number;
+  promptTokens: number;
+  outputTokens: number;
+  status: "ok" | "error";
+}
+
 interface MonitorDiskState {
   startedAt: string;
   usage: {
@@ -67,6 +103,9 @@ interface MonitorDiskState {
     totalBackupRuns: number;
     totalSyncRuns: number;
     totalBackupModelFallbacks: number;
+    totalPromptTokens: number;
+    totalOutputTokens: number;
+    estimatedCostUsd: number;
   };
   errorCounts: Record<MonitorErrorCategory, number>;
   recentLatencyMs: number[];
@@ -77,6 +116,8 @@ interface MonitorDiskState {
     lastBackupModelUsedAt: string | null;
     lastBackupModelReason: string | null;
   };
+  modelMetrics: Record<string, ModelUsageMetrics>;
+  recentRequestLogs: RecentAiRequestLog[];
   voiceStatus: {
     koreStatus: "ready" | "degraded" | "unavailable";
     lastKoreSuccessAt: string | null;
@@ -99,6 +140,22 @@ interface MonitorDiskState {
 const MONITOR_FILE = path.resolve(process.cwd(), "server", "ai_monitor_state.json");
 const MAX_RECENT_EVENTS = 100;
 const MAX_LATENCY_SAMPLES = 50;
+const MAX_REQUEST_LOGS = 40;
+
+const MODEL_PRICING_PER_1M_USD: Record<string, { input: number; output: number }> = {
+  "gemini-4-hydrogen": { input: 0.3, output: 2.5 },
+  "gemini-3.5-flash-lite": { input: 0.075, output: 0.3 },
+  "gemini-3.1-pro-preview": { input: 1.25, output: 10.0 },
+  "gemini-4-argon": { input: 0.15, output: 0.6 },
+  "gemini-4-neon": { input: 0.15, output: 0.6 },
+  "gemini-3.8-flash-lite-tts": { input: 0.1, output: 0.4 },
+  "gemini-3.5-transcribe": { input: 0.1, output: 0.4 },
+};
+
+function estimateUsdCost(model: string, promptTokens: number, outputTokens: number): number {
+  const rate = MODEL_PRICING_PER_1M_USD[model] || { input: 0.15, output: 0.6 };
+  return (promptTokens / 1_000_000) * rate.input + (outputTokens / 1_000_000) * rate.output;
+}
 
 function sanitizeLogMessage(raw: unknown): string {
   return String(raw ?? "Unknown error")
@@ -125,6 +182,9 @@ function createInitialState(): MonitorDiskState {
       totalBackupRuns: 0,
       totalSyncRuns: 0,
       totalBackupModelFallbacks: 0,
+      totalPromptTokens: 0,
+      totalOutputTokens: 0,
+      estimatedCostUsd: 0,
     },
     errorCounts: {
       gemini_api: 0,
@@ -145,6 +205,8 @@ function createInitialState(): MonitorDiskState {
       lastBackupModelUsedAt: null,
       lastBackupModelReason: null,
     },
+    modelMetrics: {},
+    recentRequestLogs: [],
     voiceStatus: {
       koreStatus: process.env.GEMINI_API_KEY ? "ready" : "degraded",
       lastKoreSuccessAt: null,
@@ -213,9 +275,11 @@ class AiMonitoringService {
           modelFailoverStatus: {
             ...fallback.modelFailoverStatus,
             ...(parsed.modelFailoverStatus || {}),
-            primaryModel: "gemini-4-hydrogen",
-            backupModel: "gemini-3.5-flash-lite",
+            primaryModel: parsed.modelFailoverStatus?.primaryModel || "gemini-4-hydrogen",
+            backupModel: parsed.modelFailoverStatus?.backupModel || "gemini-3.5-flash-lite",
           },
+          modelMetrics: parsed.modelMetrics && typeof parsed.modelMetrics === "object" ? parsed.modelMetrics : {},
+          recentRequestLogs: Array.isArray(parsed.recentRequestLogs) ? parsed.recentRequestLogs.slice(0, MAX_REQUEST_LOGS) : [],
           voiceStatus: { ...fallback.voiceStatus, ...(parsed.voiceStatus || {}) },
           databaseStatus: {
             ...fallback.databaseStatus,
@@ -237,6 +301,29 @@ class AiMonitoringService {
       console.warn("[AI Monitor] Could not load persisted state, starting fresh:", err);
     }
     return fallback;
+  }
+
+  private getOrCreateModelMetric(model: string): ModelUsageMetrics {
+    const cleanModel = String(model || "gemini-4-hydrogen").trim();
+    if (!this.state.modelMetrics[cleanModel]) {
+      this.state.modelMetrics[cleanModel] = {
+        model: cleanModel,
+        requests: 0,
+        successes: 0,
+        errors: 0,
+        quotaErrors: 0,
+        fallbacksFrom: 0,
+        fallbacksTo: 0,
+        promptTokens: 0,
+        outputTokens: 0,
+        totalLatencyMs: 0,
+        latencyCount: 0,
+        lastUsedAt: null,
+        lastError: null,
+        cooldownUntilMs: 0,
+      };
+    }
+    return this.state.modelMetrics[cleanModel];
   }
 
   private schedulePersist(immediate: boolean = false): void {
@@ -290,6 +377,93 @@ class AiMonitoringService {
     this.schedulePersist(false);
   }
 
+  public recordRequestAttribution(entry: {
+    channel: RecentAiRequestLog["channel"];
+    mode: string;
+    routeReason: string;
+    requestedModel: string;
+    modelUsed: string;
+    maskedKeyId: string;
+    keyLabel: string;
+    fallbackUsed: boolean;
+    keyRotated: boolean;
+    cached: boolean;
+    latencyMs: number;
+    promptTokens: number;
+    outputTokens: number;
+    status: "ok" | "error";
+  }): void {
+    const promptT = Math.max(0, Math.round(entry.promptTokens || 0));
+    const outputT = Math.max(0, Math.round(entry.outputTokens || 0));
+
+    if (!entry.cached && entry.channel !== "fast_path") {
+      this.state.usage.totalPromptTokens += promptT;
+      this.state.usage.totalOutputTokens += outputT;
+      this.state.usage.estimatedCostUsd += estimateUsdCost(entry.modelUsed, promptT, outputT);
+
+      const m = this.getOrCreateModelMetric(entry.modelUsed);
+      m.requests += 1;
+      if (entry.status === "ok") {
+        m.successes += 1;
+        m.cooldownUntilMs = 0;
+        m.lastError = null;
+      } else {
+        m.errors += 1;
+      }
+      m.promptTokens += promptT;
+      m.outputTokens += outputT;
+      m.totalLatencyMs += Math.max(0, Math.round(entry.latencyMs));
+      m.latencyCount += 1;
+      m.lastUsedAt = new Date().toISOString();
+    }
+
+    const logItem: RecentAiRequestLog = {
+      id: `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      channel: entry.channel,
+      mode: entry.mode,
+      routeReason: entry.routeReason,
+      requestedModel: entry.requestedModel,
+      modelUsed: entry.modelUsed,
+      maskedKeyId: entry.maskedKeyId,
+      keyLabel: entry.keyLabel,
+      fallbackUsed: entry.fallbackUsed,
+      keyRotated: entry.keyRotated,
+      cached: entry.cached,
+      latencyMs: Math.round(entry.latencyMs),
+      promptTokens: promptT,
+      outputTokens: outputT,
+      status: entry.status,
+    };
+
+    this.state.recentRequestLogs.unshift(logItem);
+    if (this.state.recentRequestLogs.length > MAX_REQUEST_LOGS) {
+      this.state.recentRequestLogs = this.state.recentRequestLogs.slice(0, MAX_REQUEST_LOGS);
+    }
+    this.schedulePersist(false);
+  }
+
+  public recordModelQuotaCooldown(params: {
+    model: string;
+    cooldownSec: number;
+    keyLabel: string;
+    source: string;
+  }): void {
+    const m = this.getOrCreateModelMetric(params.model);
+    m.quotaErrors += 1;
+    m.errors += 1;
+    m.cooldownUntilMs = Math.max(m.cooldownUntilMs, Date.now() + params.cooldownSec * 1000);
+    m.lastError = `429 quota/rate limit on ${params.keyLabel} (${params.cooldownSec}s cooldown)`;
+    this.recordError({
+      category: "quota_exhausted",
+      severity: "warning",
+      source: `${params.source}:${params.model}`,
+      statusCode: 429,
+      message: `${params.model} on ${params.keyLabel} reached quota/rate limit; switching to healthy key or backup model (${params.cooldownSec}s cooldown).`,
+      retryable: false,
+    });
+  }
+
   public recordBackupModelFailover(params: {
     fromModel: string;
     toModel: string;
@@ -298,10 +472,15 @@ class AiMonitoringService {
     statusCode?: number;
   }): void {
     this.state.usage.totalBackupModelFallbacks += 1;
+    const fromMetric = this.getOrCreateModelMetric(params.fromModel);
+    fromMetric.fallbacksFrom += 1;
+    const toMetric = this.getOrCreateModelMetric(params.toModel);
+    toMetric.fallbacksTo += 1;
+
     const cleanReason = sanitizeLogMessage(params.reason || "Primary model unavailable");
     this.state.modelFailoverStatus = {
-      primaryModel: "gemini-4-hydrogen",
-      backupModel: "gemini-3.5-flash-lite",
+      primaryModel: params.fromModel || "gemini-4-hydrogen",
+      backupModel: params.toModel || "gemini-3.5-flash-lite",
       lastBackupModelUsedAt: new Date().toISOString(),
       lastBackupModelReason: cleanReason,
     };
@@ -310,7 +489,7 @@ class AiMonitoringService {
       severity: "warning",
       source: params.source,
       statusCode: params.statusCode,
-      message: `Primary model (${params.fromModel}) unavailable (${cleanReason}); automatically switched to backup model ${params.toModel}.`,
+      message: `Primary model (${params.fromModel}) switched cleanly to backup model ${params.toModel} (${cleanReason}).`,
       retryable: false,
     });
   }
@@ -481,7 +660,7 @@ class AiMonitoringService {
       severity: "warning",
       source,
       statusCode: 429,
-      message: `Upstream API quota/rate limit reached; retry blocked for ${Math.ceil(waitMs / 1000)}s.`,
+      message: `Upstream API quota/rate limit reached (${Math.ceil(waitMs / 1000)}s cooldown).`,
       retryable: false,
     });
   }
@@ -489,6 +668,11 @@ class AiMonitoringService {
   public getQuotaCooldownRemainingSec(): number {
     const diff = this.state.quotaCooldownUntilMs - Date.now();
     return diff > 0 ? Math.ceil(diff / 1000) : 0;
+  }
+
+  public clearQuotaCooldown(): void {
+    this.state.quotaCooldownUntilMs = 0;
+    this.primaryCooldownUntilMs = 0;
   }
 
   public recordError(input: {
@@ -523,7 +707,10 @@ class AiMonitoringService {
     this.schedulePersist(true);
   }
 
-  public async getAdminDashboardReport(dbClient: SupabaseClient | null) {
+  public async getAdminDashboardReport(
+    dbClient: SupabaseClient | null,
+    geminiConfiguredOverride?: boolean
+  ) {
     const supabaseConfigured = Boolean(dbClient);
     let supabaseReachable = false;
     if (dbClient) {
@@ -547,9 +734,45 @@ class AiMonitoringService {
         ? sortedLatencies[Math.min(sortedLatencies.length - 1, Math.floor(sortedLatencies.length * 0.95))]
         : 0;
 
+    const totalInteractive =
+      this.state.usage.totalChatRequests +
+      this.state.usage.totalCacheHits +
+      this.state.usage.totalFastPathHits;
+    const cacheHitRatePct =
+      totalInteractive > 0
+        ? Math.round(
+            ((this.state.usage.totalCacheHits + this.state.usage.totalFastPathHits) / totalInteractive) * 1000
+          ) / 10
+        : 0;
+
+    const now = Date.now();
+    const modelHealthList = Object.values(this.state.modelMetrics).map((m) => {
+      const rem = Math.max(0, Math.ceil(((m.cooldownUntilMs || 0) - now) / 1000));
+      return {
+        model: m.model,
+        requests: m.requests,
+        successes: m.successes,
+        errors: m.errors,
+        quotaErrors: m.quotaErrors,
+        fallbacksFrom: m.fallbacksFrom,
+        fallbacksTo: m.fallbacksTo,
+        promptTokens: m.promptTokens,
+        outputTokens: m.outputTokens,
+        avgLatencyMs: m.latencyCount > 0 ? Math.round(m.totalLatencyMs / m.latencyCount) : 0,
+        lastUsedAt: m.lastUsedAt,
+        lastError: m.lastError,
+        cooldownRemainingSec: rem,
+        health: rem > 0 ? "cooldown" : m.errors > m.successes && m.requests > 0 ? "degraded" : "healthy",
+      };
+    });
+
     const totalErrors = Object.values(this.state.errorCounts).reduce((a, b) => a + b, 0);
     const unackCritical = this.state.recentEvents.filter((e) => !e.acknowledged && e.severity === "critical").length;
     const unackErrors = this.state.recentEvents.filter((e) => !e.acknowledged && e.severity === "error").length;
+    const hasConfiguredGeminiKey =
+      typeof geminiConfiguredOverride === "boolean"
+        ? geminiConfiguredOverride
+        : Boolean((process.env.GEMINI_API_KEY || "").trim());
 
     let systemHealth: "healthy" | "degraded" | "critical" = "healthy";
     if (
@@ -563,7 +786,7 @@ class AiMonitoringService {
       this.state.voiceStatus.koreStatus === "unavailable" ||
       this.state.syncStatus.lastSyncStatus === "error" ||
       unackErrors >= 3 ||
-      !process.env.GEMINI_API_KEY
+      !hasConfiguredGeminiKey
     ) {
       systemHealth = "degraded";
     }
@@ -572,16 +795,21 @@ class AiMonitoringService {
       systemHealth,
       startedAt: this.state.startedAt,
       uptimeSec: Math.round(process.uptime()),
-      geminiConfigured: Boolean((process.env.GEMINI_API_KEY || "").trim()),
+      geminiConfigured: hasConfiguredGeminiKey,
       quotaCooldownRemainingSec: this.getQuotaCooldownRemainingSec(),
       usage: {
         ...this.state.usage,
+        totalTokens: this.state.usage.totalPromptTokens + this.state.usage.totalOutputTokens,
+        estimatedCostUsd: Math.round(this.state.usage.estimatedCostUsd * 10_000) / 10_000,
+        cacheHitRatePct,
         avgLatencyMs,
         p95LatencyMs,
       },
       errorCounts: { ...this.state.errorCounts },
       totalErrors,
       modelPolicy: { ...this.state.modelFailoverStatus },
+      modelHealthList,
+      recentRequestLogs: this.state.recentRequestLogs.slice(0, 30),
       voiceStatus: { ...this.state.voiceStatus },
       databaseStatus: {
         ...this.state.databaseStatus,

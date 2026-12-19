@@ -7,7 +7,7 @@ import { defaultBuildMaterialEstimatorConfig } from '../data/defaultEstimatorCon
 import { defaultSmartToolsSettings } from '../data/defaultSmartToolsConfig';
 import { defaultFittingBuilderConfig } from '../data/defaultFittingBuilderData';
 import { defaultDeliveryCities } from '../data/defaultDeliveryCities';
-import { normalizeRawImagePath, isKnownDeadImageUrl, getSectionFallbackCandidates } from './imageUtils';
+import { normalizeRawImagePath, isKnownDeadImageUrl, getSectionFallbackCandidates, SHOWROOM_LOCAL_IMAGES, clearInlineApiUnavailable } from './imageUtils';
 import { isSupabaseConfigured, initializeSupabaseRuntime } from '../lib/supabase';
 import { 
   fetchProductsFromSupabase, 
@@ -82,7 +82,7 @@ export const STORAGE_KEYS = {
 export const defaultHeroBanners: HeroBannerSlide[] = [
   {
     id: 'banner-1',
-    imageUrl: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1920&q=85',
+    imageUrl: SHOWROOM_LOCAL_IMAGES.hero,
     title: 'Luxury Sanitaryware & Complete Bathroom Solutions',
     linkUrl: '#products',
     openInNewTab: false,
@@ -91,7 +91,7 @@ export const defaultHeroBanners: HeroBannerSlide[] = [
   },
   {
     id: 'banner-2',
-    imageUrl: 'https://images.unsplash.com/photo-1585412727339-54e4bae3bbf9?auto=format&fit=crop&w=1920&q=85',
+    imageUrl: SHOWROOM_LOCAL_IMAGES.faucets,
     title: 'Architectural Faucets, Mixers & Shower Systems',
     linkUrl: '/store',
     openInNewTab: false,
@@ -100,7 +100,7 @@ export const defaultHeroBanners: HeroBannerSlide[] = [
   },
   {
     id: 'banner-3',
-    imageUrl: 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=1920&q=85',
+    imageUrl: SHOWROOM_LOCAL_IMAGES.materials,
     title: 'Designer Wellness & High-Flow Rainfall Showers',
     linkUrl: '/categories',
     openInNewTab: false,
@@ -672,13 +672,35 @@ export const saveStoredConfig = async (config: BusinessConfig): Promise<{ succes
   }
 };
 
+const stripHeavyInlineBlob = (raw?: string | null): string => {
+  const norm = normalizeRawImagePath(raw);
+  if (!norm) return '';
+  if (norm.startsWith('data:image/') && norm.length > 8000) return '';
+  return norm;
+};
+
 const sanitizeProductForLocalStorage = (p: Product): Partial<Product> => {
   const safeImages = Array.isArray(p.images)
-    ? p.images.map(img => normalizeRawImagePath(img)).filter(Boolean)
+    ? p.images.map(img => stripHeavyInlineBlob(img)).filter(Boolean)
     : [];
-  const safeImg = normalizeRawImagePath(p.image) || safeImages[0] || '';
+  const safeImg = stripHeavyInlineBlob(p.image) || safeImages[0] || '';
+  const safeVariantsList = Array.isArray(p.variantsList)
+    ? p.variantsList.map(v => ({
+        ...v,
+        image: v?.image ? stripHeavyInlineBlob(v.image) : undefined,
+      }))
+    : undefined;
+  const safeShadesList = Array.isArray(p.shadesList)
+    ? p.shadesList.map(s => ({
+        ...s,
+        image: s?.image ? stripHeavyInlineBlob(s.image) : undefined,
+        referenceImage: s?.referenceImage ? stripHeavyInlineBlob(s.referenceImage) : undefined,
+      }))
+    : undefined;
+
   return {
     id: p.id,
+    slug: p.slug,
     name: p.name,
     category: p.category,
     categoryId: p.categoryId,
@@ -696,17 +718,65 @@ const sanitizeProductForLocalStorage = (p: Product): Partial<Product> => {
     showDiscountPercentage: p.showDiscountPercentage,
     showSavingsAmount: p.showSavingsAmount,
     saleConfig: p.saleConfig,
+    variantsEnabled: p.variantsEnabled,
+    optionName: p.optionName,
+    variantsList: safeVariantsList,
+    variantsConfig: p.variantsConfig
+      ? {
+          ...p.variantsConfig,
+          variants: Array.isArray(p.variantsConfig.variants)
+            ? p.variantsConfig.variants.map(v => ({
+                ...v,
+                image: v?.image ? stripHeavyInlineBlob(v.image) : undefined,
+              }))
+            : [],
+        }
+      : undefined,
+    shadesEnabled: p.shadesEnabled,
+    shadesTitle: p.shadesTitle,
+    shadesList: safeShadesList,
+    paintShadesConfig: p.paintShadesConfig
+      ? {
+          ...p.paintShadesConfig,
+          shadeSheetUrl: p.paintShadesConfig.shadeSheetUrl
+            ? stripHeavyInlineBlob(p.paintShadesConfig.shadeSheetUrl)
+            : undefined,
+          shades: Array.isArray(p.paintShadesConfig.shades)
+            ? p.paintShadesConfig.shades.map(s => ({
+                ...s,
+                image: s?.image ? stripHeavyInlineBlob(s.image) : undefined,
+                referenceImage: s?.referenceImage ? stripHeavyInlineBlob(s.referenceImage) : undefined,
+              }))
+            : [],
+        }
+      : undefined,
+    isPaintProduct: p.isPaintProduct,
     image: safeImg,
     images: safeImages.length > 0 ? safeImages : (safeImg ? [safeImg] : []),
     badge: p.badge,
+    isNew: p.isNew,
     isFeatured: p.isFeatured,
+    isBestSeller: p.isBestSeller,
+    isTrending: p.isTrending,
+    isHeroFeatured: p.isHeroFeatured,
+    isHidden: p.isHidden,
+    isPriceOnRequest: p.isPriceOnRequest,
+    hidePrice: p.hidePrice,
+    hideStockBadge: p.hideStockBadge,
     stockStatus: p.stockStatus,
     stockQuantity: p.stockQuantity,
+    availableColors: p.availableColors,
+    availableSizes: p.availableSizes,
+    availableMaterials: p.availableMaterials,
+    availableFinishes: p.availableFinishes,
+    material: p.material,
+    warranty: p.warranty,
     sku: p.sku,
     rating: p.rating,
     reviewsCount: p.reviewsCount,
     displayOrder: p.displayOrder,
-    description: typeof p.description === 'string' ? p.description.slice(0, 200) : ''
+    shortDescription: typeof p.shortDescription === 'string' ? p.shortDescription.slice(0, 200) : undefined,
+    description: typeof p.description === 'string' ? p.description.slice(0, 600) : ''
   };
 };
 
@@ -2200,6 +2270,7 @@ export const syncWithServerCMS = async (callbacks: {
     const boot = await fetchBootstrapCatalogFromServer();
 
     if (boot) {
+      clearInlineApiUnavailable();
       applyHero(boot.heroSettings);
       applyConfig(boot.config);
       applyPricingTypo(boot.pricingTypography);

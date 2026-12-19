@@ -91,7 +91,7 @@ Please share complete itemized pricing for these recommended specs!`;
               AI Bathroom & Building Material Planner
             </h3>
             <p className="text-slate-400 text-xs mt-0.5">
-              Powered by Gemini 2.5 Flash • Get instant tailored specs & WhatsApp export
+              Powered by ZST Gemini AI Engine • Get instant tailored specs & WhatsApp export
             </p>
           </div>
         </div>

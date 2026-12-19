@@ -98,7 +98,7 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsProps> = ({
     }
 
     const filtered = safeProducts.filter((p) => {
-      if (!p) return false;
+      if (!p || p.isHidden) return false;
       if (activeFilter === 'all') return true;
       if (activeFilter === 'featured') return p.isFeatured;
 
@@ -417,7 +417,7 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsProps> = ({
                                 </span>
                               )}
                               {pricing.showDiscountPercentage && pricing.discountPercentage > 0 && (
-                                <span className="px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded bg-rose-50 text-rose-700 font-black text-[9px] sm:text-[10px] font-mono border border-rose-200">
+                                <span className="px-1 py-0.5 sm:px-1.5 sm:py-0.5 rounded bg-rose-50 text-rose-700 font-black text-[9px] sm:text-[10px] font-mono border border-rose-200">
                                   {pricing.discountPercentage}% OFF
                                 </span>
                               )}

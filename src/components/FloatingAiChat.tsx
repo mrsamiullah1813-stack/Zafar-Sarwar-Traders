@@ -140,6 +140,7 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
   const [selectedMode, setSelectedMode] = useState<AiMode | 'auto'>('auto');
   const [preferredLanguage, setPreferredLanguage] = useState<'auto' | 'en' | 'ur' | 'roman'>('auto');
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [conversationSummary, setConversationSummary] = useState<string>('');
 
   // Assistant UI State Machine
   const [uiState, setUiState] = useState<AiAssistantUiState>(() =>
@@ -223,6 +224,7 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
         }
         activeUidRef.current = nextUid;
         setActiveChatId(null);
+        setConversationSummary('');
         setMessages([createWelcomeMessage(aiAssistantConfig)]);
         setSavedChats([]);
         setMemories([]);
@@ -413,7 +415,11 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
   };
 
   // Persist current conversation to authenticated user account ONLY
-  const persistConversationIfSignedIn = async (updatedMessages: ChatMessage[], modeUsed?: string) => {
+  const persistConversationIfSignedIn = async (
+    updatedMessages: ChatMessage[],
+    modeUsed?: string,
+    summaryOverride?: string
+  ) => {
     if (!authUser) return;
     const firstUserMsg = updatedMessages.find((m) => m.sender === 'user')?.text || 'Conversation';
     const existing = savedChats.find((c) => c.id === activeChatId);
@@ -422,6 +428,7 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
       id: activeChatId || undefined,
       title,
       mode: modeUsed || selectedMode,
+      summary: typeof summaryOverride === 'string' ? summaryOverride : conversationSummary,
       messages: updatedMessages.filter((m) => !m.isStreaming),
     });
     if (saved) {
@@ -507,7 +514,7 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
 
     const historySnapshot = messages
       .filter((m) => !m.id.startsWith('welcome-') && m.text.trim().length > 0)
-      .slice(-8)
+      .slice(-40)
       .map((m) => ({
         sender: (m.sender === 'user' ? 'user' : 'bot') as 'user' | 'bot',
         text: m.text,
@@ -523,6 +530,7 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
       const finalData = await streamAiChatMessage({
         message: trimmed,
         history: historySnapshot,
+        conversationSummary,
         mode: selectedMode,
         preferredLanguage,
         page: options.page || 1,
@@ -561,9 +569,17 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
         suggestedReplies: finalData?.suggestedReplies || [],
       };
 
+      const nextSummary =
+        typeof finalData?.conversationSummary === 'string'
+          ? finalData.conversationSummary
+          : conversationSummary;
+      if (typeof finalData?.conversationSummary === 'string') {
+        setConversationSummary(finalData.conversationSummary);
+      }
+
       setMessages((prev) => {
         const next = prev.map((m) => (m.id === botPlaceholderId ? finalizedBot : m));
-        persistConversationIfSignedIn(next, finalData?.mode);
+        persistConversationIfSignedIn(next, finalData?.mode, nextSummary);
         return next;
       });
       setUiState('idle');
@@ -1023,11 +1039,13 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
                     isSignedIn={Boolean(authUser)}
                     onNewChat={() => {
                       setActiveChatId(null);
+                      setConversationSummary('');
                       setMessages([createWelcomeMessage(aiAssistantConfig)]);
                       setActiveTab('chat');
                     }}
                     onSelectChat={(chat) => {
                       setActiveChatId(chat.id);
+                      setConversationSummary(chat.summary || '');
                       setMessages(
                         chat.messages?.length ? chat.messages : [createWelcomeMessage(aiAssistantConfig)]
                       );
@@ -1044,6 +1062,7 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
                       setSavedChats((prev) => prev.filter((c) => c.id !== chatId));
                       if (activeChatId === chatId) {
                         setActiveChatId(null);
+                        setConversationSummary('');
                         setMessages([createWelcomeMessage(aiAssistantConfig)]);
                       }
                     }}
@@ -1134,6 +1153,7 @@ export const FloatingAiChat: React.FC<FloatingAiChatProps> = ({
                       type="button"
                       onClick={() => {
                         setActiveChatId(null);
+                        setConversationSummary('');
                         setMessages([createWelcomeMessage(aiAssistantConfig)]);
                       }}
                       className="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[10px] font-semibold flex items-center gap-1 shrink-0"

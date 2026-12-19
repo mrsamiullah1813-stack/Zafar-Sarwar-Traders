@@ -679,8 +679,11 @@ export function classifyAssistantMode(
   requestedMode?: string | null
 ): AssistantMode {
   const q = query.toLowerCase().trim();
+  const websiteEntityRegex =
+    /\b(zafar sarwar|zst|faucets?|taps?|toti|nal|mixers?|bib[\s-]?cocks?|tee[\s-]?cocks?|angles?|showers?|fawwara|toilets?|commodes?|wcs?|basins?|vanit(?:y|ies)|sinks?|pipes?|pprc|upvc|cpvc|paints?|emulsions?|enamels?|weather[\s-]?sheets?|primers?|cement|tanks?|tanki|pumps?|motors?|tiles?|sanitary(?:ware)?|bathrooms?|washrooms?|kitchens?|plumbing|fittings?|accessories|valves?|drains?|mirrors?|cabinets?|showroom|warrant(?:y|ies)|wholesale|sonex|faisal|master|hansgrohe|grohe|turkplast|paragon|primax|popular|dura|prices?|rates?|stocks?|add to cart|catalog|categories|brands?|compare|owner|ceo)\b/i;
+
   if (requestedMode && ["website", "delivery", "orders", "planning", "budget", "general"].includes(requestedMode)) {
-    if (requestedMode === "general" && /\b(faucet|shower|commode|basin|tank|pprc|zst|zafar sarwar)\b/i.test(q)) {
+    if (requestedMode === "general" && websiteEntityRegex.test(q)) {
       return "website";
     }
     return requestedMode as AssistantMode;
@@ -695,11 +698,15 @@ export function classifyAssistantMode(
   }
 
   const hasWebsiteEntity =
-    /\b(zafar sarwar|zst|faucet|tap|toti|nal|mixer|shower|fawwara|toilet|commode|wc|basin|vanity|sink|pipe|pprc|upvc|cpvc|paint|emulsion|weather sheet|cement|tank|tanki|pump|motor|tile|sanitary|bathroom|showroom|warranty|wholesale|sonex|faisal|master|hansgrohe|grohe|turkplast|popular|dura|price|rate|stock|add to cart|catalog|compare|owner|ceo)\b/i.test(
-      q
-    ) ||
-    catalog.categories.some((c: any) => c.name && q.includes(String(c.name).toLowerCase())) ||
-    catalog.brands.some((b: any) => b.name && q.includes(String(b.name).toLowerCase()));
+    websiteEntityRegex.test(q) ||
+    catalog.categories.some((c: any) => {
+      const cname = String(c?.name || "").trim().toLowerCase();
+      return cname.length >= 3 && q.includes(cname);
+    }) ||
+    catalog.brands.some((b: any) => {
+      const bname = String(b?.name || "").trim().toLowerCase();
+      return bname.length >= 3 && q.includes(bname);
+    });
 
   if (hasWebsiteEntity) {
     return "website";
@@ -735,8 +742,8 @@ export function estimateDeliveryForQuery(
 
   // Match configured cities first
   const matchedAll = allCities.find((c) => {
-    const name = c.cityName.toLowerCase();
-    return q.includes(name);
+    const name = String(c.cityName || "").trim().toLowerCase();
+    return name.length >= 3 && q.includes(name);
   });
 
   if (matchedAll) {
@@ -863,7 +870,25 @@ export function retrieveLiveStoreContext(params: {
     "batao",
     "please",
     "latest",
+    "newest",
     "new",
+    "recent",
+    "products",
+    "product",
+    "items",
+    "item",
+    "store",
+    "available",
+    "find",
+    "list",
+    "what",
+    "which",
+    "do",
+    "your",
+    "are",
+    "how",
+    "many",
+    "exist",
   ]);
   const rawTokens = qLower
     .split(/[\s,.\-?/]+/)
@@ -884,7 +909,8 @@ export function retrieveLiveStoreContext(params: {
   const baseTerms = Array.from(new Set(rawTokens.map(stemToken)));
 
   const synonyms: Record<string, string[]> = {
-    faucet: ["tap", "mixer", "toti", "nal", "basin mixer", "sink mixer"],
+    faucet: ["tap", "mixer", "toti", "nal", "basin mixer", "sink mixer", "bib cock", "tee cock", "angle valve"],
+    kitchen: ["sink", "sink mixer", "kitchen tap"],
     shower: ["fawwara", "rain shower", "head shower", "shower set", "body jet"],
     toilet: ["commode", "wc", "pot", "one piece", "wall hung"],
     basin: ["sink", "wash basin", "vanity"],
@@ -904,15 +930,21 @@ export function retrieveLiveStoreContext(params: {
     }
   });
 
-  const matchedCategory =
-    catalog.categories.find(
-      (c: any) =>
-        (c.name && qLower.includes(String(c.name).toLowerCase())) ||
-        (c.slug && qLower.includes(String(c.slug).toLowerCase()))
-    ) || null;
+  const explicitCategory =
+    catalog.categories.find((c: any) => {
+      const cname = String(c?.name || "").trim().toLowerCase();
+      const cslug = String(c?.slug || "").trim().toLowerCase();
+      return (
+        (cname.length >= 3 && qLower.includes(cname)) ||
+        (cslug.length >= 3 && qLower.includes(cslug))
+      );
+    }) || null;
 
   const matchedBrand =
-    catalog.brands.find((b: any) => b.name && qLower.includes(String(b.name).toLowerCase())) || null;
+    catalog.brands.find((b: any) => {
+      const bname = String(b?.name || "").trim().toLowerCase();
+      return bname.length >= 3 && qLower.includes(bname);
+    }) || null;
 
   const wantsLatest = /\b(latest|newest|new arrivals|recently added|recently updated|fresh stock|naya)\b/i.test(
     qLower
@@ -930,8 +962,8 @@ export function retrieveLiveStoreContext(params: {
     const combinedText = `${pName} ${pBrand} ${pCat} ${pFeat} ${pDesc}`;
 
     if (exactProduct && p.id === exactProduct.id) score += 100;
-    if (matchedCategory && pCat.includes(String(matchedCategory.name || "").toLowerCase())) score += 12;
-    if (matchedBrand && pBrand.includes(String(matchedBrand.name || "").toLowerCase())) score += 14;
+    if (explicitCategory && pCat.includes(String(explicitCategory.name || "").toLowerCase())) score += 14;
+    if (matchedBrand && pBrand.includes(String(matchedBrand.name || "").toLowerCase())) score += 16;
     if (phraseStemmed.length > 3 && pName.includes(phraseStemmed)) score += 40;
 
     let baseCoverage = 0;
@@ -962,16 +994,28 @@ export function retrieveLiveStoreContext(params: {
       }
     }
 
+    if (wantsLatest && score > 0 && p.updatedAt) {
+      // Gentle recency boost for matching latest items without overriding category relevance
+      const ageDays = Math.max(0, (Date.now() - new Date(p.updatedAt).getTime()) / 86_400_000);
+      if (ageDays < 30) score += 6;
+    }
+
     return { product: p, score };
   });
 
-  if (wantsLatest) {
+  if (wantsLatest && baseTerms.length === 0 && !explicitCategory && !matchedBrand) {
     scored = recentlyUpdatedProducts.map((p, idx) => ({ product: p, score: 50 - idx }));
   }
 
   const matchedPositive = scored
     .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (wantsLatest) {
+        return new Date(b.product.updatedAt || 0).getTime() - new Date(a.product.updatedAt || 0).getTime();
+      }
+      return 0;
+    })
     .map((s) => s.product);
 
   const totalMatches = matchedPositive.length > 0 ? matchedPositive.length : products.length;
@@ -983,6 +1027,18 @@ export function retrieveLiveStoreContext(params: {
     candidateProducts = sourceList.slice(offset, offset + pageSize);
     if (exactProduct && !candidateProducts.some((c) => c.id === exactProduct.id)) {
       candidateProducts = [exactProduct, ...candidateProducts].slice(0, pageSize);
+    }
+  }
+
+  // Derive category from top matched products if query didn't spell out exact category name
+  let matchedCategory = explicitCategory;
+  if (!matchedCategory && candidateProducts.length > 0) {
+    const topCatName = String(candidateProducts[0]?.category || "").trim().toLowerCase();
+    if (topCatName) {
+      matchedCategory =
+        catalog.categories.find(
+          (c: any) => String(c?.name || "").trim().toLowerCase() === topCatName
+        ) || null;
     }
   }
 

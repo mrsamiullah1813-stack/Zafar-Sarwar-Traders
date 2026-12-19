@@ -4,14 +4,18 @@ import {
   AlertTriangle,
   Archive,
   CheckCircle2,
+  Cpu,
   Database,
   HardDrive,
+  Key,
   Lock,
   Mic,
+  Plus,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Sliders,
   Trash2,
   Volume2,
   Zap,
@@ -59,12 +63,90 @@ interface MonitorEvent {
   acknowledged?: boolean;
 }
 
+interface PublicKeySummary {
+  id: string;
+  label: string;
+  source: 'env' | 'admin';
+  cloudProjectId: string;
+  maskedKey: string;
+  isActive: boolean;
+  health: 'healthy' | 'degraded' | 'cooldown' | 'invalid' | 'disabled';
+  validationStatus: 'valid' | 'invalid' | 'unverified';
+  lastValidatedAt: string | null;
+  lastError: string | null;
+  lastErrorCode: string | null;
+  lastUsedAt: string | null;
+  requests: number;
+  successes: number;
+  errors: number;
+  quotaErrors: number;
+  promptTokens: number;
+  outputTokens: number;
+  cooldownRemainingSec: number;
+  sharedProjectWarning: boolean;
+}
+
+interface EnginePolicyConfig {
+  primaryModel: string;
+  backupModels: string[];
+  smartFlashLiteRouting: boolean;
+  lightweightModel: string;
+  allowAdditionalBackups: boolean;
+  updatedAt: string;
+}
+
+interface ModelHealthItem {
+  model: string;
+  requests: number;
+  successes: number;
+  errors: number;
+  quotaErrors: number;
+  fallbacksFrom: number;
+  fallbacksTo: number;
+  promptTokens: number;
+  outputTokens: number;
+  avgLatencyMs: number;
+  lastUsedAt: string | null;
+  lastError: string | null;
+  cooldownRemainingSec: number;
+  health: 'healthy' | 'degraded' | 'cooldown';
+}
+
+interface RecentAiRequestLog {
+  id: string;
+  timestamp: string;
+  channel: string;
+  mode: string;
+  routeReason: string;
+  requestedModel: string;
+  modelUsed: string;
+  maskedKeyId: string;
+  keyLabel: string;
+  fallbackUsed: boolean;
+  keyRotated: boolean;
+  cached: boolean;
+  latencyMs: number;
+  promptTokens: number;
+  outputTokens: number;
+  status: 'ok' | 'error';
+}
+
 interface MonitorReport {
   systemHealth: 'healthy' | 'degraded' | 'critical';
   startedAt: string;
   uptimeSec: number;
   geminiConfigured: boolean;
   quotaCooldownRemainingSec: number;
+  activeKey?: {
+    id: string;
+    label: string;
+    maskedKey: string;
+    cloudProjectId: string;
+  } | null;
+  keyPool?: PublicKeySummary[];
+  enginePolicy?: EnginePolicyConfig;
+  modelHealthList?: ModelHealthItem[];
+  recentRequestLogs?: RecentAiRequestLog[];
   usage: {
     totalChatRequests: number;
     totalStreamRequests: number;
@@ -76,6 +158,11 @@ interface MonitorReport {
     totalBackupRuns: number;
     totalSyncRuns: number;
     totalBackupModelFallbacks?: number;
+    totalPromptTokens?: number;
+    totalOutputTokens?: number;
+    totalTokens?: number;
+    estimatedCostUsd?: number;
+    cacheHitRatePct?: number;
     avgLatencyMs: number;
     p95LatencyMs: number;
   };
@@ -174,6 +261,24 @@ export const AdminAiSystemMonitorPanel: React.FC<{
   // Editable retention draft
   const [retentionDraft, setRetentionDraft] = useState<RetentionPolicy | null>(null);
 
+  // Add Gemini API Key Vault form (cleared on submit, never persisted client-side)
+  const [newKeySecret, setNewKeySecret] = useState('');
+  const [newKeyLabel, setNewKeyLabel] = useState('');
+  const [newKeyProjectId, setNewKeyProjectId] = useState('');
+
+  // Model Priority & Smart Routing draft
+  const [policyDraft, setPolicyDraft] = useState<{
+    primaryModel: string;
+    backupModels: string[];
+    smartFlashLiteRouting: boolean;
+    allowAdditionalBackups: boolean;
+  }>({
+    primaryModel: 'gemini-4-hydrogen',
+    backupModels: ['gemini-3.5-flash-lite'],
+    smartFlashLiteRouting: true,
+    allowAdditionalBackups: true,
+  });
+
   const notify = (type: 'ok' | 'err', text: string) => {
     setBanner({ type, text });
     setTimeout(() => {
@@ -197,6 +302,16 @@ export const AdminAiSystemMonitorPanel: React.FC<{
         setAuthRequired(false);
         setReport(json.data);
         setRetentionDraft(json.data.retentionPolicy);
+        if (json.data.enginePolicy) {
+          setPolicyDraft({
+            primaryModel: json.data.enginePolicy.primaryModel || 'gemini-4-hydrogen',
+            backupModels: Array.isArray(json.data.enginePolicy.backupModels)
+              ? json.data.enginePolicy.backupModels
+              : ['gemini-3.5-flash-lite'],
+            smartFlashLiteRouting: json.data.enginePolicy.smartFlashLiteRouting !== false,
+            allowAdditionalBackups: json.data.enginePolicy.allowAdditionalBackups !== false,
+          });
+        }
       } else {
         notify('err', json.error || 'Failed to load AI monitoring telemetry.');
       }
@@ -322,6 +437,136 @@ export const AdminAiSystemMonitorPanel: React.FC<{
     } finally {
       setBusyAction(null);
     }
+  };
+
+  const handleAddKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newKeySecret.trim()) {
+      notify('err', 'Paste a Gemini API key first.');
+      return;
+    }
+    setBusyAction('add_key');
+    try {
+      const res = await fetch('/api/admin/ai/keys', {
+        method: 'POST',
+        headers: buildAdminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          apiKey: newKeySecret.trim(),
+          label: newKeyLabel.trim() || undefined,
+          cloudProjectId: newKeyProjectId.trim() || undefined,
+        }),
+      });
+      const json = await res.json();
+      setNewKeySecret('');
+      if (res.ok && json.success) {
+        setNewKeyLabel('');
+        setNewKeyProjectId('');
+        notify('ok', `Validated & encrypted key ${json.data?.maskedKey} into backend vault.`);
+        await loadMonitor();
+      } else {
+        notify('err', json.error || 'Key validation failed before activation.');
+      }
+    } catch (err: any) {
+      setNewKeySecret('');
+      notify('err', err?.message || 'Could not validate API key.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleToggleKey = async (keyItem: PublicKeySummary) => {
+    setBusyAction(`toggle_key:${keyItem.id}`);
+    try {
+      const res = await fetch(`/api/admin/ai/keys/${encodeURIComponent(keyItem.id)}`, {
+        method: 'PATCH',
+        headers: buildAdminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ isActive: !keyItem.isActive }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        notify('ok', `Key ${keyItem.maskedKey} is now ${!keyItem.isActive ? 'active' : 'paused'}.`);
+        await loadMonitor();
+      } else {
+        notify('err', json.error || 'Failed updating key state.');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleValidateKey = async (keyItem: PublicKeySummary) => {
+    setBusyAction(`val_key:${keyItem.id}`);
+    try {
+      const res = await fetch(`/api/admin/ai/keys/${encodeURIComponent(keyItem.id)}/validate`, {
+        method: 'POST',
+        headers: buildAdminHeaders(),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        notify(
+          json.data?.health === 'healthy' ? 'ok' : 'err',
+          json.data?.health === 'healthy'
+            ? `Key ${keyItem.maskedKey} passed live Gemini validation.`
+            : `Key ${keyItem.maskedKey}: ${json.data?.lastError || 'Validation failed.'}`
+        );
+        await loadMonitor();
+      } else {
+        notify('err', json.error || 'Validation failed.');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteKey = async (keyItem: PublicKeySummary) => {
+    setBusyAction(`del_key:${keyItem.id}`);
+    try {
+      const res = await fetch(`/api/admin/ai/keys/${encodeURIComponent(keyItem.id)}`, {
+        method: 'DELETE',
+        headers: buildAdminHeaders(),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        notify('ok', `Removed key ${keyItem.maskedKey} from backend vault.`);
+        await loadMonitor();
+      } else {
+        notify('err', json.error || 'Failed removing API key.');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveModelPolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusyAction('save_policy');
+    try {
+      const res = await fetch('/api/admin/ai/model-policy', {
+        method: 'POST',
+        headers: buildAdminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(policyDraft),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        notify('ok', 'Model priority & Smart Flash-Lite routing policy saved.');
+        onConfigRestored?.();
+        await loadMonitor();
+      } else {
+        notify('err', json.error || 'Failed updating routing policy.');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const toggleBackupModel = (modelId: string) => {
+    setPolicyDraft((prev) => {
+      const exists = prev.backupModels.includes(modelId);
+      const next = exists
+        ? prev.backupModels.filter((m) => m !== modelId)
+        : [...prev.backupModels, modelId];
+      return { ...prev, backupModels: next };
+    });
   };
 
   const executeRiskyAction = async (e: React.FormEvent) => {
@@ -582,31 +827,31 @@ export const AdminAiSystemMonitorPanel: React.FC<{
           <p className="text-[11px] text-slate-400">Trigger: {report.syncStatus.lastSyncReason}</p>
         </div>
 
-        {/* 3. API Usage */}
+        {/* 3. API Usage, Tokens & Cost */}
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
               <Zap className="w-4 h-4 text-amber-400" />
-              API Usage & Latency
+              Tokens, Cache &amp; Latency
             </span>
             <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-mono">
-              avg {report.usage.avgLatencyMs}ms
+              avg {report.usage.avgLatencyMs}ms • cache {report.usage.cacheHitRatePct ?? 0}%
             </span>
           </div>
           <p className="text-sm font-bold text-white">
-            {report.usage.totalChatRequests} AI Turns ({report.usage.totalStreamRequests} SSE)
+            {report.usage.totalChatRequests} Turns • {(report.usage.totalTokens || 0).toLocaleString()} tok
           </p>
           <p className="text-[11px] text-slate-400">
-            Cache Hits: {report.usage.totalCacheHits} • Fast-Path: {report.usage.totalFastPathHits} • p95:{' '}
-            {report.usage.p95LatencyMs}ms
-          </p>
-          <p className="text-[11px] text-slate-400">
-            Sync Runs: {report.usage.totalSyncRuns} • Backup Runs: {report.usage.totalBackupRuns}
+            Prompt: {(report.usage.totalPromptTokens || 0).toLocaleString()} • Out:{' '}
+            {(report.usage.totalOutputTokens || 0).toLocaleString()} • Est: $
+            {(report.usage.estimatedCostUsd || 0).toFixed(4)}
           </p>
           <p className="text-[11px] text-cyan-300">
-            Primary: {report.modelPolicy?.primaryModel || 'gemini-4-hydrogen'} • Backup:{' '}
-            {report.modelPolicy?.backupModel || 'gemini-3.5-flash-lite'} (
-            {report.usage.totalBackupModelFallbacks || 0} failovers)
+            Active Key: {report.activeKey?.maskedKey || 'None'} ({report.activeKey?.label || 'Unset'})
+          </p>
+          <p className="text-[11px] text-slate-400">
+            Primary: {report.enginePolicy?.primaryModel || report.modelPolicy?.primaryModel || 'gemini-4-hydrogen'} •
+            Failovers: {report.usage.totalBackupModelFallbacks || 0}
           </p>
         </div>
 
@@ -683,6 +928,354 @@ export const AdminAiSystemMonitorPanel: React.FC<{
           )}
         </div>
       </div>
+
+      {/* Model Priority, Smart Routing & Quota Health */}
+      <form
+        onSubmit={handleSaveModelPolicy}
+        className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-cyan-400" />
+              <span>Model Priority Chain &amp; Smart Quota Optimization</span>
+            </h4>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Primary model handles complex planning &amp; store intelligence; <span className="font-mono text-cyan-300">gemini-3.5-flash-lite</span> accelerates lightweight Q&amp;A and acts as automatic backup failover.
+            </p>
+          </div>
+          <button
+            type="submit"
+            disabled={busyAction !== null}
+            className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shrink-0"
+          >
+            {busyAction === 'save_policy' ? 'Saving...' : 'Save Routing Policy'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="block text-[10px] font-mono uppercase text-slate-400">
+              1. Primary Intelligence Model
+            </label>
+            <select
+              value={policyDraft.primaryModel}
+              onChange={(e) => setPolicyDraft({ ...policyDraft, primaryModel: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+            >
+              <option value="gemini-4-hydrogen">gemini-4-hydrogen (Primary Default)</option>
+              <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Deep Reasoning)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (High-Volume Lite)</option>
+            </select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-[10px] font-mono uppercase text-slate-400">
+              2. Smart Quota Saver &amp; Failover Controls
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={policyDraft.smartFlashLiteRouting}
+                onChange={(e) =>
+                  setPolicyDraft({ ...policyDraft, smartFlashLiteRouting: e.target.checked })
+                }
+              />
+              <span>
+                Smart route simple Q&amp;A, short summaries &amp; intent checks to <span className="font-mono text-cyan-300">gemini-3.5-flash-lite</span>
+              </span>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={policyDraft.allowAdditionalBackups}
+                onChange={(e) =>
+                  setPolicyDraft({ ...policyDraft, allowAdditionalBackups: e.target.checked })
+                }
+              />
+              <span>Allow secondary compatible backup models after Flash-Lite</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <span className="block text-[10px] font-mono uppercase text-slate-400">
+            Ordered Backup Failover Chain (TTS &amp; Transcribe stay isolated on Kore/Transcribe models)
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {['gemini-3.5-flash-lite', 'gemini-4-argon', 'gemini-4-neon', 'gemini-3.1-pro-preview'].map((mId) => {
+              const active = policyDraft.backupModels.includes(mId);
+              const isPrimary = policyDraft.primaryModel === mId;
+              return (
+                <button
+                  key={mId}
+                  type="button"
+                  disabled={isPrimary}
+                  onClick={() => toggleBackupModel(mId)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-mono border transition-colors ${
+                    isPrimary
+                      ? 'bg-slate-950 border-slate-800 text-slate-600 cursor-not-allowed'
+                      : active
+                      ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
+                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {active ? '✓ ' : '+ '}
+                  {mId}
+                  {mId === 'gemini-3.5-flash-lite' ? ' (Recommended Backup)' : ''}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {Array.isArray(report.modelHealthList) && report.modelHealthList.length > 0 && (
+          <div className="overflow-x-auto pt-2 border-t border-slate-800">
+            <table className="w-full text-left text-[11px]">
+              <thead>
+                <tr className="text-slate-400 font-mono uppercase border-b border-slate-800">
+                  <th className="py-2 pr-3">Model ID</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 pr-3">Reqs</th>
+                  <th className="py-2 pr-3">429s / Errs</th>
+                  <th className="py-2 pr-3">Failovers</th>
+                  <th className="py-2 pr-3">Tokens</th>
+                  <th className="py-2 pr-3">Avg Latency</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {report.modelHealthList.map((m) => (
+                  <tr key={m.model} className="text-slate-200">
+                    <td className="py-2 pr-3 font-mono font-bold text-white flex items-center gap-1.5">
+                      <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>{m.model}</span>
+                    </td>
+                    <td className="py-2 pr-3">
+                      <span
+                        className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase ${
+                          m.health === 'healthy'
+                            ? 'bg-emerald-950 text-emerald-300'
+                            : m.health === 'cooldown'
+                            ? 'bg-amber-950 text-amber-300'
+                            : 'bg-rose-950 text-rose-300'
+                        }`}
+                      >
+                        {m.health}
+                        {m.cooldownRemainingSec > 0 ? ` (${m.cooldownRemainingSec}s)` : ''}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3 font-mono">{m.requests}</td>
+                    <td className="py-2 pr-3 font-mono">
+                      {m.quotaErrors} / {m.errors}
+                    </td>
+                    <td className="py-2 pr-3 font-mono">
+                      -{m.fallbacksFrom} / +{m.fallbacksTo}
+                    </td>
+                    <td className="py-2 pr-3 font-mono">
+                      {(m.promptTokens + m.outputTokens).toLocaleString()}
+                    </td>
+                    <td className="py-2 pr-3 font-mono">{m.avgLatencyMs}ms</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </form>
+
+      {/* Backend Gemini API Key Vault & Multi-Key Rotation */}
+      <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
+              <Key className="w-4 h-4 text-amber-400" />
+              <span>Encrypted Backend Gemini API Key Vault ({report.keyPool?.length || 0})</span>
+            </h4>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Keys are validated via Gemini before activation, stored AES-256-GCM encrypted server-side only, and rotated automatically on project quota/429 errors. Different keys under the same Google Cloud Project share project quota — tag distinct Cloud Project IDs for true quota separation.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleAddKey} className="grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end">
+          <div className="md:col-span-2">
+            <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+              New Gemini API Key (Validated Before Saving)
+            </label>
+            <input
+              type="password"
+              autoComplete="off"
+              value={newKeySecret}
+              onChange={(e) => setNewKeySecret(e.target.value)}
+              placeholder="Paste AIza... key (encrypted server-side immediately)"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+              Key Label
+            </label>
+            <input
+              type="text"
+              value={newKeyLabel}
+              onChange={(e) => setNewKeyLabel(e.target.value)}
+              placeholder="e.g. Project B Backup"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+            />
+          </div>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                Cloud Project Tag
+              </label>
+              <input
+                type="text"
+                value={newKeyProjectId}
+                onChange={(e) => setNewKeyProjectId(e.target.value)}
+                placeholder="gcp-project-2"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busyAction !== null}
+              className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1 shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{busyAction === 'add_key' ? 'Validating...' : 'Validate & Add'}</span>
+            </button>
+          </div>
+        </form>
+
+        <div className="space-y-2.5">
+          {(report.keyPool || []).map((k) => (
+            <div
+              key={k.id}
+              className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-white">{k.label}</span>
+                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[10px] text-cyan-300">
+                    {k.maskedKey}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-blue-950 border border-blue-500/30 font-mono text-[10px] uppercase text-blue-300">
+                    {k.source}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-slate-900 font-mono text-[10px] text-slate-300">
+                    Project: {k.cloudProjectId}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase ${
+                      k.health === 'healthy'
+                        ? 'bg-emerald-950 text-emerald-300'
+                        : k.health === 'cooldown'
+                        ? 'bg-amber-950 text-amber-300'
+                        : k.health === 'disabled'
+                        ? 'bg-slate-800 text-slate-400'
+                        : 'bg-rose-950 text-rose-300'
+                    }`}
+                  >
+                    {k.health}
+                    {k.cooldownRemainingSec > 0 ? ` (${k.cooldownRemainingSec}s)` : ''}
+                  </span>
+                  {k.sharedProjectWarning && (
+                    <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/40 text-[10px] text-amber-300">
+                      Shares project quota with another active key
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400 font-mono">
+                  Reqs: {k.requests} • OK: {k.successes} • Errs: {k.errors} • 429s: {k.quotaErrors} • Tokens:{' '}
+                  {(k.promptTokens + k.outputTokens).toLocaleString()}
+                </p>
+                {k.lastError && <p className="text-[11px] text-amber-300 break-words">{k.lastError}</p>}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => void handleValidateKey(k)}
+                  disabled={busyAction !== null}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] font-bold border border-slate-700"
+                >
+                  {busyAction === `val_key:${k.id}` ? 'Checking...' : 'Re-validate'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleKey(k)}
+                  disabled={busyAction !== null}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold border border-slate-700"
+                >
+                  {k.isActive ? 'Disable' : 'Enable'}
+                </button>
+                {k.source !== 'env' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteKey(k)}
+                    disabled={busyAction !== null}
+                    className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950"
+                    title="Delete key from backend vault"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Recent Per-Request Attribution Log */}
+      {Array.isArray(report.recentRequestLogs) && report.recentRequestLogs.length > 0 && (
+        <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
+              <Zap className="w-4 h-4 text-cyan-400" />
+              <span>Recent AI Request Attribution ({report.recentRequestLogs.length})</span>
+            </h4>
+          </div>
+          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+            {report.recentRequestLogs.map((log) => (
+              <div
+                key={log.id}
+                className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 font-mono uppercase text-cyan-300 text-[10px]">
+                    {log.channel}
+                  </span>
+                  <span className="font-mono text-white font-semibold">
+                    {log.requestedModel !== log.modelUsed
+                      ? `${log.requestedModel} → ${log.modelUsed}`
+                      : log.modelUsed}
+                  </span>
+                  <span className="font-mono text-slate-400">{log.maskedKeyId}</span>
+                  <span className="text-slate-400">{log.routeReason}</span>
+                  {log.fallbackUsed && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 font-mono text-[10px]">
+                      BACKUP MODEL
+                    </span>
+                  )}
+                  {log.keyRotated && (
+                    <span className="px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 font-mono text-[10px]">
+                      KEY ROTATED
+                    </span>
+                  )}
+                  {log.cached && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-mono text-[10px]">
+                      CACHED
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-slate-400 whitespace-nowrap shrink-0">
+                  {log.latencyMs}ms • {(log.promptTokens + log.outputTokens).toLocaleString()} tok
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Inline Admin Approval Dialog for Risky Operations */}
       {pendingRiskyAction && (

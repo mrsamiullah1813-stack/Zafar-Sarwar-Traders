@@ -909,11 +909,20 @@ export const AdminAiAssistantManager: React.FC<AdminAiAssistantManagerProps> = (
                 >
                   <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Primary - Fastest, Voice &amp; Streaming)</option>
                   <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Deepest Reasoning &amp; Complex Math)</option>
-                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Automatic Backup Model)</option>
+                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Lightweight &amp; Backup Model)</option>
                 </select>
-                <p className="text-[11px] text-emerald-400 mt-1.5">
-                  Automatic Failover Backup: Gemini 3.5 Flash Lite (<span className="font-mono">gemini-3.5-flash-lite</span>) activates automatically if the primary model fails.
-                </p>
+                <div className="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
+                  <p className="text-[11px] text-emerald-400">
+                    Failover Backup: <span className="font-mono">gemini-3.5-flash-lite</span> handles lightweight tasks &amp; primary failover automatically.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('monitoring')}
+                    className="text-[11px] font-bold text-cyan-400 hover:text-cyan-300 underline"
+                  >
+                    Manage API Keys &amp; Quota →
+                  </button>
+                </div>
               </div>
             </div>
 

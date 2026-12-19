@@ -296,6 +296,7 @@ export async function deleteUserTaskById(taskId: string): Promise<boolean> {
 export interface StreamChatParams {
   message: string;
   history: Array<{ sender: 'user' | 'bot'; text: string }>;
+  conversationSummary?: string;
   mode?: AiMode | 'auto';
   preferredLanguage?: 'auto' | 'en' | 'ur' | 'roman';
   page?: number;
@@ -312,7 +313,8 @@ export async function streamAiChatMessage(params: StreamChatParams): Promise<any
 
   const body: any = {
     message: params.message,
-    history: params.history.slice(-10),
+    history: params.history.slice(-40),
+    conversationSummary: params.conversationSummary || '',
     preferredLanguage: params.preferredLanguage || 'auto',
     page: params.page || 1,
   };
@@ -346,44 +348,59 @@ export async function streamAiChatMessage(params: StreamChatParams): Promise<any
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
   let finalData: any = null;
+  let receivedChunk = false;
+
+  const processEventBlock = (rawEvent: string) => {
+    const lines = rawEvent.split('\n');
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) eventName = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+    }
+    const dataStr = dataLines.join('\n').trim();
+    if (!dataStr) return;
+
+    try {
+      const parsed = JSON.parse(dataStr);
+      if (eventName === 'chunk' && typeof parsed.text === 'string') {
+        if (parsed.text.length > 0) receivedChunk = true;
+        params.onChunk(parsed.text);
+      } else if (eventName === 'done') {
+        finalData = parsed.data;
+      } else if (eventName === 'error') {
+        const err: any = new Error(parsed.error || 'AI service interrupted.');
+        err.code = parsed.code;
+        err.retryAfterSec = parsed.retryAfterSec;
+        throw err;
+      }
+    } catch (parseErr: any) {
+      if (parseErr?.code || parseErr?.message?.includes('quota') || eventName === 'error') {
+        throw parseErr;
+      }
+    }
+  };
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
 
     let sepIdx: number;
     while ((sepIdx = buffer.indexOf('\n\n')) !== -1) {
       const rawEvent = buffer.slice(0, sepIdx);
       buffer = buffer.slice(sepIdx + 2);
-
-      const lines = rawEvent.split('\n');
-      let eventName = 'message';
-      let dataStr = '';
-      for (const line of lines) {
-        if (line.startsWith('event:')) eventName = line.slice(6).trim();
-        else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
-      }
-      if (!dataStr) continue;
-
-      try {
-        const parsed = JSON.parse(dataStr);
-        if (eventName === 'chunk' && typeof parsed.text === 'string') {
-          params.onChunk(parsed.text);
-        } else if (eventName === 'done') {
-          finalData = parsed.data;
-        } else if (eventName === 'error') {
-          const err: any = new Error(parsed.error || 'AI service interrupted.');
-          err.code = parsed.code;
-          err.retryAfterSec = parsed.retryAfterSec;
-          throw err;
-        }
-      } catch (parseErr: any) {
-        if (parseErr?.code || parseErr?.message?.includes('quota') || eventName === 'error') {
-          throw parseErr;
-        }
-      }
+      processEventBlock(rawEvent);
     }
+  }
+
+  const remaining = buffer.trim();
+  if (remaining) {
+    processEventBlock(remaining);
+  }
+
+  if (!finalData && !receivedChunk) {
+    throw new Error('AI response stream ended before producing a reply. Please retry.');
   }
 
   return finalData;

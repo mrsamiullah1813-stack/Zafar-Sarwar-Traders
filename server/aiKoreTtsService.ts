@@ -1,49 +1,8 @@
 import crypto from "crypto";
-import { GoogleGenAI } from "@google/genai";
 import { synthesizeNeuralSpeech } from "./aiVoiceService.ts";
-import { aiQuotaManager, withTimeoutAndRetry, AiServiceError } from "./aiQuotaAndSecurity.ts";
+import { aiQuotaManager, AiServiceError } from "./aiQuotaAndSecurity.ts";
 import { aiMonitor } from "./aiMonitoringService.ts";
-
-let cachedTtsClient: GoogleGenAI | null = null;
-let cachedTtsKey = "";
-
-let cachedTranscribeClient: GoogleGenAI | null = null;
-let cachedTranscribeKey = "";
-
-function getTtsClient(): GoogleGenAI | null {
-  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
-  if (!apiKey) return null;
-  if (!cachedTtsClient || cachedTtsKey !== apiKey) {
-    cachedTtsKey = apiKey;
-    cachedTtsClient = new GoogleGenAI({
-      apiKey,
-      apiVersion: "v1beta",
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    });
-  }
-  return cachedTtsClient;
-}
-
-function getTranscribeClient(): GoogleGenAI | null {
-  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
-  if (!apiKey) return null;
-  if (!cachedTranscribeClient || cachedTranscribeKey !== apiKey) {
-    cachedTranscribeKey = apiKey;
-    cachedTranscribeClient = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    });
-  }
-  return cachedTranscribeClient;
-}
+import { aiKeyManager } from "./aiKeyManager.ts";
 
 interface TtsCacheEntry {
   buffer: Buffer;
@@ -53,7 +12,7 @@ interface TtsCacheEntry {
 }
 
 const koreAudioCache = new Map<string, TtsCacheEntry>();
-const MAX_KORE_CACHE = 160;
+const MAX_KORE_CACHE = 220;
 
 function setKoreCache(key: string, entry: TtsCacheEntry): void {
   if (koreAudioCache.size >= MAX_KORE_CACHE) {
@@ -129,43 +88,49 @@ export async function synthesizeKoreSpeech(params: {
   }
 
   return aiQuotaManager.deduplicateInflight(`tts:${cacheKey}`, async () => {
-    const ttsAi = getTtsClient();
+    const startedAt = Date.now();
 
-    if (ttsAi) {
+    if (aiKeyManager.hasAnyConfiguredKey()) {
       try {
-        const audioBuffer = await withTimeoutAndRetry(
-          async () => {
-            const response = await ttsAi.models.generateContent({
-              model: "gemini-3.8-flash-lite-tts",
-              contents: [
-                {
-                  role: "user",
-                  parts: [
-                    {
-                      text: cleanText,
-                      speechMetadata: {
+        const execResult = await aiKeyManager.executeVoiceWithKeyRotation<Buffer>({
+          voiceModel: "gemini-3.8-flash-lite-tts",
+          apiVersion: "v1beta",
+          source: "kore_tts",
+          timeoutMs: 18_000,
+          operation: async ({ ai, signal }) => {
+            const speechLangCode = lang === "ur" ? "ur-PK" : "en-US";
+            const interaction = await (ai.interactions.create as any)(
+              {
+                model: "gemini-3.8-flash-lite-tts",
+                input: [
+                  {
+                    type: "text",
+                    text: cleanText,
+                    annotations: [
+                      {
+                        type: "speech_metadata",
                         style: stylePrompt,
                       },
+                    ],
+                  },
+                ],
+                response_format: { type: "audio" },
+                generation_config: {
+                  speech_config: [
+                    {
+                      language: speechLangCode,
+                      voice: "Kore",
                     },
                   ],
                 },
-              ],
-              config: {
-                responseModalities: ["AUDIO"],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: "Kore" },
-                  },
-                },
+                store: false,
               },
-            });
-
-            const part = response.candidates?.[0]?.content?.parts?.find(
-              (p: any) => p?.inlineData?.data
+              { signal }
             );
-            const base64Audio = part?.inlineData?.data;
+
+            const base64Audio = interaction?.output_audio?.data;
             if (!base64Audio) {
-              throw new Error("Gemini TTS response contained no inline audio data");
+              throw new Error("Gemini TTS response contained no output audio data");
             }
             const wav = Buffer.from(base64Audio, "base64");
             if (wav.length < 48) {
@@ -173,17 +138,32 @@ export async function synthesizeKoreSpeech(params: {
             }
             return wav;
           },
-          { timeoutMs: 18_000, maxRetries: 1, source: "kore_tts" }
-        );
+        });
 
         const entry: TtsCacheEntry = {
-          buffer: audioBuffer,
+          buffer: execResult.data,
           mimeType: "audio/wav",
           engine: "gemini-3.8-flash-lite-tts:Kore",
           voiceName: "Kore",
         };
         setKoreCache(cacheKey, entry);
         aiMonitor.recordTtsOutcome({ ok: true, fallbackUsed: false });
+        aiMonitor.recordRequestAttribution({
+          channel: "tts",
+          mode: "voice_tts",
+          routeReason: "kore_tts_preserved",
+          requestedModel: "gemini-3.8-flash-lite-tts",
+          modelUsed: "gemini-3.8-flash-lite-tts",
+          maskedKeyId: execResult.maskedKey,
+          keyLabel: execResult.keyLabel,
+          fallbackUsed: false,
+          keyRotated: false,
+          cached: false,
+          latencyMs: Date.now() - startedAt,
+          promptTokens: Math.ceil(cleanText.length / 4),
+          outputTokens: 0,
+          status: "ok",
+        });
         return entry;
       } catch (err: any) {
         console.warn("[Kore TTS] Gemini TTS failed:", err?.message || err);
@@ -228,10 +208,9 @@ export async function transcribeAudioClip(params: {
   mimeType: string;
   languageHint?: string;
 }): Promise<string> {
-  const ai = getTranscribeClient();
-  if (!ai) {
+  if (!aiKeyManager.hasAnyConfiguredKey()) {
     throw new AiServiceError(
-      "Voice transcription service unavailable without GEMINI_API_KEY.",
+      "Voice transcription service unavailable without a configured Gemini API key.",
       "UPSTREAM_ERROR",
       503
     );
@@ -249,34 +228,55 @@ export async function transcribeAudioClip(params: {
     );
   }
 
+  const startedAt = Date.now();
   try {
-    const text = await withTimeoutAndRetry(
-      async (signal) => {
-        const response = await ai.models.generateContent({
-          model: "gemini-3.5-transcribe",
-          contents: {
-            parts: [
+    const execResult = await aiKeyManager.executeVoiceWithKeyRotation<string>({
+      voiceModel: "gemini-3.5-transcribe",
+      apiVersion: "v1beta",
+      source: "speech_recognition",
+      timeoutMs: 20_000,
+      operation: async ({ ai, signal }) => {
+        const interaction = await (ai.interactions.create as any)(
+          {
+            model: "gemini-3.5-transcribe",
+            input: [
               {
-                inlineData: {
-                  mimeType: params.mimeType || "audio/webm",
-                  data: cleanedBase64,
-                },
+                type: "audio",
+                data: cleanedBase64,
+                mime_type: params.mimeType || "audio/webm",
               },
               {
+                type: "text",
                 text: params.languageHint
                   ? `Transcribe this voice query accurately (user may speak English, Urdu, or Roman Urdu). Language hint: ${params.languageHint}. Return only the transcribed words.`
                   : "Transcribe this voice query accurately (user may speak English, Urdu, or Roman Urdu). Return only the transcribed words.",
               },
             ],
+            store: false,
           },
-          config: { abortSignal: signal },
-        });
-        return String(response.text || "").trim();
+          { signal }
+        );
+        return String(interaction?.output_text || "").trim();
       },
-      { timeoutMs: 20_000, maxRetries: 1, source: "speech_recognition" }
-    );
+    });
     aiMonitor.recordTranscribeOutcome({ ok: true });
-    return text;
+    aiMonitor.recordRequestAttribution({
+      channel: "transcribe",
+      mode: "voice_stt",
+      routeReason: "transcribe_preserved",
+      requestedModel: "gemini-3.5-transcribe",
+      modelUsed: "gemini-3.5-transcribe",
+      maskedKeyId: execResult.maskedKey,
+      keyLabel: execResult.keyLabel,
+      fallbackUsed: false,
+      keyRotated: false,
+      cached: false,
+      latencyMs: Date.now() - startedAt,
+      promptTokens: 80,
+      outputTokens: Math.ceil(execResult.data.length / 4),
+      status: "ok",
+    });
+    return execResult.data;
   } catch (err: any) {
     aiMonitor.recordTranscribeOutcome({
       ok: false,

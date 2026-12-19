@@ -21,7 +21,7 @@ export const SHOWROOM_LOCAL_IMAGES = {
 
 // Scoped session-level failed image tracking to isolate subsystems and stop infinite retries
 const failedImageUrlsByScope = new Map<ImageSubsystem, Set<string>>();
-const failedSupabaseStorageUrls = new Set<string>();
+const failedInlineMediaUrls = new Set<string>();
 const SUPABASE_BLOCKED_SESSION_KEY = 'zst_supa_storage_blocked_until';
 const INLINE_API_UNAVAILABLE_SESSION_KEY = 'zst_inline_api_unavailable_until';
 
@@ -153,7 +153,6 @@ export function markSupabaseStorageBlocked(cooldownMs: number = 60_000): void {
 
 export function clearSupabaseStorageBlocked(): void {
   supabaseStorageBlockedUntil = 0;
-  failedSupabaseStorageUrls.clear();
   lastSupabaseProbeAt = 0;
   writeSessionTimestamp(SUPABASE_BLOCKED_SESSION_KEY, 0);
 }
@@ -168,6 +167,12 @@ export function markInlineApiUnavailable(cooldownMs: number = 180_000): void {
     inlineApiUnavailableUntil = until;
     writeSessionTimestamp(INLINE_API_UNAVAILABLE_SESSION_KEY, until);
   }
+}
+
+export function clearInlineApiUnavailable(): void {
+  inlineApiUnavailableUntil = 0;
+  failedInlineMediaUrls.clear();
+  writeSessionTimestamp(INLINE_API_UNAVAILABLE_SESSION_KEY, 0);
 }
 
 export function isKnownDeadImageUrl(url?: string | null): boolean {
@@ -203,7 +208,7 @@ export function resetFailedImageUrls(scope?: ImageSubsystem): void {
     return;
   }
   failedImageUrlsByScope.clear();
-  failedSupabaseStorageUrls.clear();
+  failedInlineMediaUrls.clear();
 }
 
 export function isSupabaseStorageUrl(url?: string | null): boolean {
@@ -230,8 +235,7 @@ export function isImageSourceUnusable(
  * without false-blocking on a single missing 404 file.
  */
 export async function probeSupabaseStorageStatus(sampleUrl: string): Promise<boolean> {
-  if (isSupabaseStorageBlocked()) return true;
-  if (typeof fetch !== 'function' || !isSupabaseStorageUrl(sampleUrl)) return false;
+  if (typeof fetch !== 'function' || !isSupabaseStorageUrl(sampleUrl)) return isSupabaseStorageBlocked();
 
   const now = Date.now();
   if (supabaseProbeInFlight) return supabaseProbeInFlight;
@@ -251,7 +255,11 @@ export async function probeSupabaseStorageStatus(sampleUrl: string): Promise<boo
         markSupabaseStorageBlocked(60_000);
         return true;
       }
-      return false;
+      if (res.ok) {
+        clearSupabaseStorageBlocked();
+        return false;
+      }
+      return isSupabaseStorageBlocked();
     } catch {
       return isSupabaseStorageBlocked();
     } finally {
@@ -781,23 +789,17 @@ export function handleImageError(
     markImageUrlFailed(target.src, effectiveScope);
   }
 
-  // If `/api/media/inline/` fails (e.g., static hosting without Node /api routes), avoid retrying inline routes in session
+  // Only cool down inline media route if repeated distinct inline media URLs fail
   if (isInlineMediaUrl(currentSrc)) {
-    const until = Date.now() + 180_000;
-    if (until > inlineApiUnavailableUntil) {
-      inlineApiUnavailableUntil = until;
-      writeSessionTimestamp(INLINE_API_UNAVAILABLE_SESSION_KEY, until);
+    failedInlineMediaUrls.add(currentSrc);
+    if (failedInlineMediaUrls.size >= 3) {
+      markInlineApiUnavailable(60_000);
     }
   }
 
-  // Detect Supabase Storage 402 quota exhaustion via deduplicated lightweight probe + failure counter
-  const currentIsSupabase = isSupabaseStorageUrl(currentSrc);
-  if (currentIsSupabase) {
-    failedSupabaseStorageUrls.add(currentSrc);
+  // Probe Supabase Storage only to detect genuine HTTP 402 quota exhaustion (do not poison all images on ordinary 404s)
+  if (isSupabaseStorageUrl(currentSrc)) {
     void probeSupabaseStorageStatus(currentSrc);
-    if (failedSupabaseStorageUrls.size >= 3) {
-      markSupabaseStorageBlocked(60_000);
-    }
   }
 
   const addAttempted = (val: string) => {
@@ -814,7 +816,7 @@ export function handleImageError(
     const canonNorm = canonicalizeUrlForCompare(norm);
     if (attempted.includes(norm) || (canonNorm && attempted.includes(canonNorm))) return false;
     if (isImageUrlFailed(norm, effectiveScope)) return false;
-    if ((isSupabaseStorageBlocked() || currentIsSupabase) && isSupabaseStorageUrl(norm)) {
+    if (isSupabaseStorageBlocked() && isSupabaseStorageUrl(norm)) {
       return false;
     }
 

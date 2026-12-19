@@ -5,17 +5,13 @@ import crypto from "crypto";
 import fs from "fs";
 import fsPromises from "fs/promises";
 import zlib from "zlib";
-import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { handleTtsGet, handleTtsPost, handleTtsVoicesGet } from "./server/aiVoiceService.ts";
 import { generateDynamicSitemapXml, updateSitemapFiles, CANONICAL_DOMAIN } from "./server/sitemapGenerator.ts";
 import { registerAiAssistantRoutes } from "./server/aiChatRoutes.ts";
-import {
-  BACKUP_GEMINI_MODEL,
-  PRIMARY_GEMINI_MODEL,
-  invalidateLiveAiKnowledgeCache,
-} from "./server/aiKnowledgeEngine.ts";
+import { invalidateLiveAiKnowledgeCache } from "./server/aiKnowledgeEngine.ts";
 import { aiMonitor } from "./server/aiMonitoringService.ts";
+import { aiKeyManager } from "./server/aiKeyManager.ts";
 import { classifyGeminiError } from "./server/aiQuotaAndSecurity.ts";
 import { issueSignedAdminToken, registerAiAdminRoutes } from "./server/aiAdminRoutes.ts";
 import { startAiBackupScheduler } from "./server/aiBackupService.ts";
@@ -1299,8 +1295,9 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
   function slimProductForRead(row: any) {
     if (!row || typeof row !== "object") return row;
     const out: any = { ...row };
+    const specsObj = (out.specifications && typeof out.specifications === "object") ? out.specifications : null;
     const primary = registerInlineDataUri(
-      out.image || out.main_image || out.image_url || ""
+      out.image || out.main_image || out.image_url || specsObj?._main_image || specsObj?._image || ""
     );
     out.image = primary;
     delete out.main_image;
@@ -1312,13 +1309,15 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
         ? out.gallery
         : (Array.isArray(out.gallery_images) && out.gallery_images.length > 0
           ? out.gallery_images
-          : []));
+          : (Array.isArray(specsObj?._gallery_images) && specsObj._gallery_images.length > 0
+            ? specsObj._gallery_images
+            : [])));
     out.images = rawGallery.map((img: any) => registerInlineDataUri(img));
     delete out.gallery;
     delete out.gallery_images;
 
-    if (out.specifications && typeof out.specifications === "object") {
-      const specs: any = { ...out.specifications };
+    if (specsObj) {
+      const specs: any = { ...specsObj };
       delete specs._image;
       delete specs._main_image;
       delete specs._gallery_images;
@@ -1486,15 +1485,34 @@ Sitemap: ${canonicalOrigin}/sitemap.xml
       ? cmsHero.banners
       : cmsDataStore?.zst_hero_banners;
 
+    const finalizeHero = (h: any) => {
+      if (!h || typeof h !== "object") return h;
+      if (Array.isArray(h.banners)) {
+        h = {
+          ...h,
+          banners: h.banners.map((b: any) =>
+            b && typeof b === "object"
+              ? {
+                  ...b,
+                  ...(b.imageUrl ? { imageUrl: registerInlineDataUri(b.imageUrl) } : {}),
+                  ...(b.mobileImageUrl ? { mobileImageUrl: registerInlineDataUri(b.mobileImageUrl) } : {}),
+                }
+              : b
+          ),
+        };
+      }
+      return h;
+    };
+
     if (heroData) {
       if (cmsBanners && Array.isArray(cmsBanners) && cmsBanners.length > 0) {
         heroData.banners = cmsBanners;
       } else if (Array.isArray(heroData.draft_slides) && heroData.draft_slides.length > 0) {
         heroData.banners = heroData.draft_slides;
       }
-      return heroData;
+      return finalizeHero(heroData);
     }
-    return cmsHero || null;
+    return finalizeHero(cmsHero || null);
   }
 
   async function loadSiteSettingFast(key: string): Promise<any> {
@@ -7123,24 +7141,14 @@ ${order.transactionReference ? `🔢 *Txn / Reference ID:* ${order.transactionRe
         });
       }
 
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey) {
-        return res.status(500).json({
+      if (!aiKeyManager.hasAnyConfiguredKey()) {
+        return res.status(503).json({
           success: false,
-          error: "GEMINI_API_KEY is missing in environment secrets.",
+          error: "No Gemini API key is configured for AI consultant right now.",
         });
       }
 
       const { projectType, roomsCount, aestheticStyle, budgetLevel, customDetails } = req.body;
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build",
-          },
-        },
-      });
 
       const prompt = `You are a world-class luxury interior designer and building material consultant for ZAFAR SARWAR TRADERS, a premier distributor of luxury sanitaryware, designer faucets, rain showers, vanities, plumbing (CPVC/PPR), paints, cement, and construction supplies.
 
@@ -7161,52 +7169,61 @@ Respond in clean JSON format with these exact keys:
 
 Ensure tone is highly professional, inspiring, and elegant like Kohler, Hansgrohe, Grohe, or Porsche design aesthetics.`;
 
-      const runGenerateWithBackup = async () => {
-        if (aiMonitor.getPrimaryCooldownRemainingSec() <= 0) {
-          try {
-            return await ai.models.generateContent({
-              model: PRIMARY_GEMINI_MODEL,
-              contents: prompt,
-              config: {
-                responseMimeType: "application/json",
+      const policy = aiKeyManager.getModelPolicy();
+      const startedConsultAt = Date.now();
+      const exec = await aiKeyManager.executeWithFailover<any>({
+        modelChain: [policy.primaryModel, ...policy.backupModels],
+        requestedModel: policy.primaryModel,
+        source: "ai_consultant",
+        operation: async ({ ai, model, signal }) => {
+          const interaction = await (ai.interactions.create as any)(
+            {
+              model,
+              input: `${prompt}\n\nIMPORTANT: Output ONLY a single valid JSON object. No markdown fences or extra text.`,
+              generation_config: {
+                max_output_tokens: 1400,
+                thinking_level: model === "gemini-3.5-flash-lite" ? "minimal" : "low",
               },
-            });
-          } catch (primaryErr: any) {
-            const classified = classifyGeminiError(primaryErr);
-            if (classified.code === "QUOTA_EXCEEDED") {
-              aiMonitor.recordPrimaryQuotaExhaustion(classified.retryAfterSec ?? 45, "ai_consultant");
-            }
-            aiMonitor.recordBackupModelFailover({
-              fromModel: PRIMARY_GEMINI_MODEL,
-              toModel: BACKUP_GEMINI_MODEL,
-              source: "ai_consultant",
-              reason: primaryErr?.message || classified.message,
-              statusCode: classified.status,
-            });
-          }
-        }
-        try {
-          return await ai.models.generateContent({
-            model: BACKUP_GEMINI_MODEL,
-            contents: prompt,
-            config: {
-              responseMimeType: "application/json",
+              store: false,
             },
-          });
-        } catch (backupErr: any) {
-          const classifiedBackup = classifyGeminiError(backupErr);
-          if (classifiedBackup.code === "QUOTA_EXCEEDED") {
-            aiMonitor.recordQuotaExhaustion(classifiedBackup.retryAfterSec ?? 20, "ai_consultant_backup");
-          }
-          throw backupErr;
-        }
-      };
+            { signal }
+          );
+          const outText = String(interaction?.output_text || "{}");
+          return {
+            data: interaction,
+            promptTokens: interaction?.usage?.total_input_tokens || Math.ceil(prompt.length / 4),
+            outputTokens: interaction?.usage?.total_output_tokens || Math.ceil(outText.length / 4),
+          };
+        },
+      });
+      const response = exec.result;
+      const rawOutText = String(response?.output_text || "{}");
+      aiMonitor.recordRequestAttribution({
+        channel: "consultant",
+        mode: "planning",
+        routeReason: "consultant_failover_chain",
+        requestedModel: exec.requestedModel,
+        modelUsed: exec.modelUsed,
+        maskedKeyId: exec.maskedKey,
+        keyLabel: exec.keyLabel,
+        fallbackUsed: exec.usedBackupModel,
+        keyRotated: exec.keyRotated,
+        cached: false,
+        latencyMs: Date.now() - startedConsultAt,
+        promptTokens: response?.usage?.total_input_tokens || Math.ceil(prompt.length / 4),
+        outputTokens: response?.usage?.total_output_tokens || Math.ceil(rawOutText.length / 4),
+        status: "ok",
+      });
 
-      const response = await runGenerateWithBackup();
-
-      let responseText = (response.text || "{}").trim();
-      if (responseText.startsWith("```")) {
-        responseText = responseText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+      let responseText = rawOutText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/, "")
+        .trim();
+      const firstBrace = responseText.indexOf("{");
+      const lastBrace = responseText.lastIndexOf("}");
+      if (firstBrace !== -1 && lastBrace > firstBrace) {
+        responseText = responseText.slice(firstBrace, lastBrace + 1);
       }
       let parsedData: any = {};
       try {
@@ -7224,11 +7241,10 @@ Ensure tone is highly professional, inspiring, and elegant like Kohler, Hansgroh
 
       return res.json({ success: true, error: null, data: parsedData });
     } catch (err: any) {
-      console.error("AI Consultant API Error:", err);
-      return res.status(500).json({
+      const classified = classifyGeminiError(err);
+      return res.status(classified.status).json({
         success: false,
-        error: "Failed to generate AI consultancy recommendation.",
-        details: err?.message || String(err),
+        error: classified.message,
       });
     }
   });
@@ -7692,8 +7708,7 @@ Ensure tone is highly professional, inspiring, and elegant like Kohler, Hansgroh
         }
       ];
 
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey) {
+      if (!aiKeyManager.hasAnyConfiguredKey()) {
         return res.json({
           success: true,
           data: {
@@ -7711,15 +7726,6 @@ Ensure tone is highly professional, inspiring, and elegant like Kohler, Hansgroh
           }
         });
       }
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build",
-          },
-        },
-      });
 
       // Prepare system instruction and context with strict grounding rules
       const systemInstruction = `You are the "AI Paint Color Visualizer & Interior Color Architect" for ZAFAR SARWAR TRADERS (Pakistan).
@@ -7800,58 +7806,73 @@ Please analyze this space and provide complete, coordinated color palettes stric
   }
 }`;
 
-      const contentsPayload = imagePart 
-        ? [imagePart, { text: promptText }]
-        : [{ text: promptText }];
-
-      const runVisualizerWithBackup = async () => {
-        if (aiMonitor.getPrimaryCooldownRemainingSec() <= 0) {
-          try {
-            return await ai.models.generateContent({
-              model: PRIMARY_GEMINI_MODEL,
-              contents: contentsPayload,
-              config: {
-                systemInstruction,
-                responseMimeType: "application/json",
-              },
-            });
-          } catch (primaryErr: any) {
-            const classified = classifyGeminiError(primaryErr);
-            if (classified.code === "QUOTA_EXCEEDED") {
-              aiMonitor.recordPrimaryQuotaExhaustion(classified.retryAfterSec ?? 45, "ai_paint_visualizer");
-            }
-            aiMonitor.recordBackupModelFailover({
-              fromModel: PRIMARY_GEMINI_MODEL,
-              toModel: BACKUP_GEMINI_MODEL,
-              source: "ai_paint_visualizer",
-              reason: primaryErr?.message || classified.message,
-              statusCode: classified.status,
-            });
-          }
-        }
-        try {
-          return await ai.models.generateContent({
-            model: BACKUP_GEMINI_MODEL,
-            contents: contentsPayload,
-            config: {
-              systemInstruction,
-              responseMimeType: "application/json",
+      const interactionInput = imagePart
+        ? [
+            {
+              type: "image",
+              mime_type: imagePart.inlineData.mimeType,
+              data: imagePart.inlineData.data,
             },
-          });
-        } catch (backupErr: any) {
-          const classifiedBackup = classifyGeminiError(backupErr);
-          if (classifiedBackup.code === "QUOTA_EXCEEDED") {
-            aiMonitor.recordQuotaExhaustion(classifiedBackup.retryAfterSec ?? 20, "ai_paint_visualizer_backup");
-          }
-          throw backupErr;
-        }
-      };
+            { type: "text", text: promptText },
+          ]
+        : promptText;
 
-      const response = await runVisualizerWithBackup();
+      const policy = aiKeyManager.getModelPolicy();
+      const startedVizAt = Date.now();
+      const exec = await aiKeyManager.executeWithFailover<any>({
+        modelChain: [policy.primaryModel, ...policy.backupModels],
+        requestedModel: policy.primaryModel,
+        source: "ai_paint_visualizer",
+        operation: async ({ ai, model, signal }) => {
+          const interaction = await (ai.interactions.create as any)(
+            {
+              model,
+              input: interactionInput,
+              system_instruction: `${systemInstruction}\n\nIMPORTANT: Output ONLY a single valid JSON object. No markdown fences or extra text.`,
+              generation_config: {
+                max_output_tokens: 1800,
+                thinking_level: model === "gemini-3.5-flash-lite" ? "minimal" : "low",
+              },
+              store: false,
+            },
+            { signal }
+          );
+          const outText = String(interaction?.output_text || "{}");
+          return {
+            data: interaction,
+            promptTokens: interaction?.usage?.total_input_tokens || Math.ceil(promptText.length / 4),
+            outputTokens: interaction?.usage?.total_output_tokens || Math.ceil(outText.length / 4),
+          };
+        },
+      });
+      const response = exec.result;
+      const rawVizText = String(response?.output_text || "{}");
+      aiMonitor.recordRequestAttribution({
+        channel: "visualizer",
+        mode: "planning",
+        routeReason: imagePart ? "multimodal_paint_visualizer" : "text_paint_visualizer",
+        requestedModel: exec.requestedModel,
+        modelUsed: exec.modelUsed,
+        maskedKeyId: exec.maskedKey,
+        keyLabel: exec.keyLabel,
+        fallbackUsed: exec.usedBackupModel,
+        keyRotated: exec.keyRotated,
+        cached: false,
+        latencyMs: Date.now() - startedVizAt,
+        promptTokens: response?.usage?.total_input_tokens || Math.ceil(promptText.length / 4),
+        outputTokens: response?.usage?.total_output_tokens || Math.ceil(rawVizText.length / 4),
+        status: "ok",
+      });
 
-      let text = (response.text || "{}").trim();
-      if (text.startsWith("```")) {
-        text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+      let text = rawVizText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/, "")
+        .trim();
+      const firstVizBrace = text.indexOf("{");
+      const lastVizBrace = text.lastIndexOf("}");
+      if (firstVizBrace !== -1 && lastVizBrace > firstVizBrace) {
+        text = text.slice(firstVizBrace, lastVizBrace + 1);
       }
       let parsedResult: any = {};
       try {

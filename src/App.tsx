@@ -92,37 +92,65 @@ import { LuxuryCursorEffect } from './components/LuxuryCursorEffect';
 import { MobileCategoryScroll } from './components/MobileCategoryScroll';
 import { MobileBottomNav } from './components/MobileBottomNav';
 
-// Code-split Heavy Modals & Overlays (loaded only on interaction/idle)
-const ThemeSwitcherModal = lazy(() => import('./components/ThemeSwitcherModal').then(m => ({ default: m.ThemeSwitcherModal })));
-const FloatingAiChat = lazy(() => import('./components/FloatingAiChat').then(m => ({ default: m.FloatingAiChat })));
-const SmartToolsModal = lazy(() => import('./components/SmartToolsModal').then(m => ({ default: m.SmartToolsModal })));
-const SmartConstructionBuilderModal = lazy(() => import('./components/SmartConstructionBuilderModal').then(m => ({ default: m.SmartConstructionBuilderModal })));
-const QuickViewModal = lazy(() => import('./components/QuickViewModal').then(m => ({ default: m.QuickViewModal })));
-const BrandDetailsModal = lazy(() => import('./components/BrandDetailsModal').then(m => ({ default: m.BrandDetailsModal })));
-const AiConsultantModal = lazy(() => import('./components/AiConsultantModal').then(m => ({ default: m.AiConsultantModal })));
-const BusinessConfigModal = lazy(() => import('./components/BusinessConfigModal').then(m => ({ default: m.BusinessConfigModal })));
-const AdvancedSearchModal = lazy(() => import('./components/AdvancedSearchModal').then(m => ({ default: m.AdvancedSearchModal })));
-const CustomerAccountModal = lazy(() => import('./components/CustomerAccountModal').then(m => ({ default: m.CustomerAccountModal })));
-const AdminLoginModal = lazy(() => import('./components/AdminLoginModal').then(m => ({ default: m.AdminLoginModal })));
-const AdminProductModal = lazy(() => import('./components/AdminProductModal').then(m => ({ default: m.AdminProductModal })));
-const AdminDashboard = lazy(() => import('./components/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const CartDrawer = lazy(() => import('./components/CartDrawer').then(m => ({ default: m.CartDrawer })));
-const OrderCheckoutModal = lazy(() => import('./components/OrderCheckoutModal').then(m => ({ default: m.OrderCheckoutModal })));
-const CinematicIntro = lazy(() => import('./components/CinematicIntro').then(m => ({ default: m.CinematicIntro })));
-const DeliveryCheckerModal = lazy(() => import('./components/DeliveryCheckerModal').then(m => ({ default: m.DeliveryCheckerModal })));
+import { WidgetErrorBoundary } from './components/ErrorBoundary';
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>,
+  options: { optional?: boolean; label?: string } = {}
+) {
+  return lazy(async () => {
+    const delays = [250, 750, 1500];
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        return await importer();
+      } catch (err) {
+        lastError = err;
+        if (attempt < delays.length) {
+          await new Promise((resolve) => globalThis.setTimeout(resolve, delays[attempt]));
+        }
+      }
+    }
+    console.warn(`[lazyWithRetry${options.label ? `:${options.label}` : ''}] Failed after retries:`, lastError);
+    if (options.optional) {
+      const EmptyFallback: React.FC<any> = () => null;
+      return { default: EmptyFallback as unknown as T };
+    }
+    throw lastError;
+  });
+}
+
+// Code-split Heavy Modals & Overlays (loaded only on interaction/idle with automatic retry)
+const ThemeSwitcherModal = lazyWithRetry(() => import('./components/ThemeSwitcherModal').then(m => ({ default: m.ThemeSwitcherModal })), { optional: true, label: 'ThemeSwitcherModal' });
+const FloatingAiChat = lazyWithRetry(() => import('./components/FloatingAiChat').then(m => ({ default: m.FloatingAiChat })), { optional: true, label: 'FloatingAiChat' });
+const SmartToolsModal = lazyWithRetry(() => import('./components/SmartToolsModal').then(m => ({ default: m.SmartToolsModal })), { optional: true, label: 'SmartToolsModal' });
+const SmartConstructionBuilderModal = lazyWithRetry(() => import('./components/SmartConstructionBuilderModal').then(m => ({ default: m.SmartConstructionBuilderModal })), { optional: true, label: 'SmartConstructionBuilderModal' });
+const QuickViewModal = lazyWithRetry(() => import('./components/QuickViewModal').then(m => ({ default: m.QuickViewModal })), { optional: true, label: 'QuickViewModal' });
+const BrandDetailsModal = lazyWithRetry(() => import('./components/BrandDetailsModal').then(m => ({ default: m.BrandDetailsModal })), { optional: true, label: 'BrandDetailsModal' });
+const AiConsultantModal = lazyWithRetry(() => import('./components/AiConsultantModal').then(m => ({ default: m.AiConsultantModal })), { optional: true, label: 'AiConsultantModal' });
+const BusinessConfigModal = lazyWithRetry(() => import('./components/BusinessConfigModal').then(m => ({ default: m.BusinessConfigModal })), { optional: true, label: 'BusinessConfigModal' });
+const AdvancedSearchModal = lazyWithRetry(() => import('./components/AdvancedSearchModal').then(m => ({ default: m.AdvancedSearchModal })), { optional: true, label: 'AdvancedSearchModal' });
+const CustomerAccountModal = lazyWithRetry(() => import('./components/CustomerAccountModal').then(m => ({ default: m.CustomerAccountModal })), { optional: true, label: 'CustomerAccountModal' });
+const AdminLoginModal = lazyWithRetry(() => import('./components/AdminLoginModal').then(m => ({ default: m.AdminLoginModal })), { optional: true, label: 'AdminLoginModal' });
+const AdminProductModal = lazyWithRetry(() => import('./components/AdminProductModal').then(m => ({ default: m.AdminProductModal })), { optional: true, label: 'AdminProductModal' });
+const AdminDashboard = lazyWithRetry(() => import('./components/AdminDashboard').then(m => ({ default: m.AdminDashboard })), { optional: true, label: 'AdminDashboard' });
+const CartDrawer = lazyWithRetry(() => import('./components/CartDrawer').then(m => ({ default: m.CartDrawer })), { optional: true, label: 'CartDrawer' });
+const OrderCheckoutModal = lazyWithRetry(() => import('./components/OrderCheckoutModal').then(m => ({ default: m.OrderCheckoutModal })), { optional: true, label: 'OrderCheckoutModal' });
+const CinematicIntro = lazyWithRetry(() => import('./components/CinematicIntro').then(m => ({ default: m.CinematicIntro })), { optional: true, label: 'CinematicIntro' });
+const DeliveryCheckerModal = lazyWithRetry(() => import('./components/DeliveryCheckerModal').then(m => ({ default: m.DeliveryCheckerModal })), { optional: true, label: 'DeliveryCheckerModal' });
 
 // Code-split Multi-Page E-commerce Routes
-const StorePage = lazy(() => import('./pages/StorePage').then(m => ({ default: m.StorePage })));
-const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then(m => ({ default: m.CategoriesPage })));
-const CategoryDetailPage = lazy(() => import('./pages/CategoryDetailPage').then(m => ({ default: m.CategoryDetailPage })));
-const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage').then(m => ({ default: m.ProductDetailPage })));
-const BrandsPage = lazy(() => import('./pages/BrandsPage').then(m => ({ default: m.BrandsPage })));
-const BrandDetailPage = lazy(() => import('./pages/BrandDetailPage').then(m => ({ default: m.BrandDetailPage })));
-const SmartToolsPage = lazy(() => import('./pages/SmartToolsPage').then(m => ({ default: m.SmartToolsPage })));
-const DeliveryPage = lazy(() => import('./pages/DeliveryPage').then(m => ({ default: m.DeliveryPage })));
-const AboutPage = lazy(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })));
-const ContactPage = lazy(() => import('./pages/ContactPage').then(m => ({ default: m.ContactPage })));
-const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
+const StorePage = lazyWithRetry(() => import('./pages/StorePage').then(m => ({ default: m.StorePage })), { label: 'StorePage' });
+const CategoriesPage = lazyWithRetry(() => import('./pages/CategoriesPage').then(m => ({ default: m.CategoriesPage })), { label: 'CategoriesPage' });
+const CategoryDetailPage = lazyWithRetry(() => import('./pages/CategoryDetailPage').then(m => ({ default: m.CategoryDetailPage })), { label: 'CategoryDetailPage' });
+const ProductDetailPage = lazyWithRetry(() => import('./pages/ProductDetailPage').then(m => ({ default: m.ProductDetailPage })), { label: 'ProductDetailPage' });
+const BrandsPage = lazyWithRetry(() => import('./pages/BrandsPage').then(m => ({ default: m.BrandsPage })), { label: 'BrandsPage' });
+const BrandDetailPage = lazyWithRetry(() => import('./pages/BrandDetailPage').then(m => ({ default: m.BrandDetailPage })), { label: 'BrandDetailPage' });
+const SmartToolsPage = lazyWithRetry(() => import('./pages/SmartToolsPage').then(m => ({ default: m.SmartToolsPage })), { label: 'SmartToolsPage' });
+const DeliveryPage = lazyWithRetry(() => import('./pages/DeliveryPage').then(m => ({ default: m.DeliveryPage })), { label: 'DeliveryPage' });
+const AboutPage = lazyWithRetry(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })), { label: 'AboutPage' });
+const ContactPage = lazyWithRetry(() => import('./pages/ContactPage').then(m => ({ default: m.ContactPage })), { label: 'ContactPage' });
+const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })), { label: 'NotFoundPage' });
 
 import { 
   findProductBySlug, 
@@ -1567,9 +1595,11 @@ export default function App() {
 
       {/* Cinematic Intro Opening (opt-in replay only) */}
       {showIntro && (
-        <Suspense fallback={null}>
-          <CinematicIntro onComplete={handleIntroComplete} />
-        </Suspense>
+        <WidgetErrorBoundary name="CinematicIntro">
+          <Suspense fallback={null}>
+            <CinematicIntro onComplete={handleIntroComplete} />
+          </Suspense>
+        </WidgetErrorBoundary>
       )}
 
       {/* Local Business JSON-LD Schema for SEO */}
@@ -1665,26 +1695,28 @@ export default function App() {
       {/* Sticky Floating WhatsApp */}
       <FloatingWhatsApp config={config} />
 
-      {/* Floating Ultra-Premium AI Sales Assistant (deferred cleanly after first paint) */}
+      {/* Floating Ultra-Premium AI Sales Assistant (deferred cleanly after first paint & isolated) */}
       {showFloatingChat && (
-        <Suspense fallback={null}>
-          <FloatingAiChat
-            products={products}
-            categories={categories}
-            brands={brands}
-            config={config}
-            aiAssistantConfig={aiAssistantConfig}
-            onViewProduct={(prod) => handleQuickViewProduct(prod)}
-            onAddToCart={handleAddToCart}
-            onSelectCategory={(catId) => {
-              handleSelectCategory(catId);
-            }}
-            onOpenPlanner={() => {
-              handleOpenSmartTool('bathroom-planner');
-            }}
-            onNavigate={navigateTo}
-          />
-        </Suspense>
+        <WidgetErrorBoundary name="FloatingAiChat">
+          <Suspense fallback={null}>
+            <FloatingAiChat
+              products={products}
+              categories={categories}
+              brands={brands}
+              config={config}
+              aiAssistantConfig={aiAssistantConfig}
+              onViewProduct={(prod) => handleQuickViewProduct(prod)}
+              onAddToCart={handleAddToCart}
+              onSelectCategory={(catId) => {
+                handleSelectCategory(catId);
+              }}
+              onOpenPlanner={() => {
+                handleOpenSmartTool('bathroom-planner');
+              }}
+              onNavigate={navigateTo}
+            />
+          </Suspense>
+        </WidgetErrorBoundary>
       )}
 
       {/* Footer */}
@@ -1714,6 +1746,8 @@ export default function App() {
         lastAddedProductName={lastCartAdded?.productName}
       />
 
+      {/* Lazy Modals & Overlays isolated from main storefront */}
+      <WidgetErrorBoundary name="StorefrontModals">
       {/* Cart Drawer */}
       {cartOpen && (
         <Suspense fallback={null}>
@@ -2041,6 +2075,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      </WidgetErrorBoundary>
 
       {/* Mobile-Only Bottom Navigation Bar (E-Commerce App UX) */}
       <MobileBottomNav

@@ -250,12 +250,14 @@ export function isSupabaseQuotaExceeded(): boolean {
   return Date.now() < supabaseQuotaBlockedUntil;
 }
 
-export function markSupabaseQuotaExceeded(cooldownMs: number = 60_000): void {
+export function markSupabaseQuotaExceeded(cooldownMs: number = 60_000, blockStorage: boolean = false): void {
   const next = Date.now() + Math.max(5_000, cooldownMs);
   if (next > supabaseQuotaBlockedUntil) {
     supabaseQuotaBlockedUntil = next;
   }
-  markSupabaseStorageBlocked(Math.max(120_000, cooldownMs));
+  if (blockStorage) {
+    markSupabaseStorageBlocked(Math.max(120_000, cooldownMs));
+  }
 }
 
 function createSupabaseInstance(url: string, key: string, isReal: boolean): SupabaseClient {
@@ -268,7 +270,8 @@ function createSupabaseInstance(url: string, key: string, isReal: boolean): Supa
     ? async (input: any, init?: any): Promise<Response> => {
         const reqUrl = typeof input === 'string' ? input : (input?.url || '');
         const isAuthCall = reqUrl.includes('/auth/v1/');
-        const isStorageUpload = reqUrl.includes('/storage/v1/') && (init?.method || 'GET').toUpperCase() !== 'GET';
+        const isStorageCall = reqUrl.includes('/storage/v1/');
+        const isStorageUpload = isStorageCall && (init?.method || 'GET').toUpperCase() !== 'GET';
 
         if (!isAuthCall && isSupabaseQuotaExceeded()) {
           return new Response(
@@ -285,7 +288,7 @@ function createSupabaseInstance(url: string, key: string, isReal: boolean): Supa
         try {
           const res = await baseFetch(input, controller ? { ...init, signal: controller.signal } : init);
           if (res.status === 402) {
-            markSupabaseQuotaExceeded(60_000);
+            markSupabaseQuotaExceeded(60_000, isStorageCall);
           }
           return res;
         } finally {

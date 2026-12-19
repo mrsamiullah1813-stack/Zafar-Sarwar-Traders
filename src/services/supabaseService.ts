@@ -1,7 +1,7 @@
 import { supabase, isSupabaseConfigured, initializeSupabaseRuntime, isSupabaseQuotaExceeded, markSupabaseQuotaExceeded } from '../lib/supabase';
 export { isSupabaseConfigured, initializeSupabaseRuntime };
 import { getAdminAuthToken } from '../utils/storage';
-import { markInlineApiUnavailable } from '../utils/imageUtils';
+import { markInlineApiUnavailable, clearInlineApiUnavailable } from '../utils/imageUtils';
 import { 
   Product, 
   ProductCategory, 
@@ -57,16 +57,19 @@ export function isApiBackendUnavailable(): boolean {
   return Date.now() < apiBackendUnavailableUntil;
 }
 
-export function markApiBackendUnavailable(cooldownMs: number = 300_000): void {
+export function markApiBackendUnavailable(cooldownMs: number = 300_000, markInline: boolean = false): void {
   const next = Date.now() + Math.max(10_000, cooldownMs);
   if (next > apiBackendUnavailableUntil) {
     apiBackendUnavailableUntil = next;
   }
-  markInlineApiUnavailable(cooldownMs);
+  if (markInline) {
+    markInlineApiUnavailable(cooldownMs);
+  }
 }
 
 export function resetApiBackendAvailability(): void {
   apiBackendUnavailableUntil = 0;
+  clearInlineApiUnavailable();
 }
 
 export async function apiFetch(
@@ -88,25 +91,32 @@ export async function apiFetch(
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
 
     if (res.status === 402) {
-      markSupabaseQuotaExceeded(60_000);
+      markSupabaseQuotaExceeded(60_000, input.includes('storage'));
     }
+
+    const isCatalogBootstrapRoute =
+      input === '/api/bootstrap' ||
+      input === '/api/db/products' ||
+      input === '/api/db/categories' ||
+      input === '/api/db/brands';
 
     // Static hosting / SPA rewrite returns HTML (404 or 200 index.html) for /api/* routes
     if (contentType.includes('text/html')) {
-      markApiBackendUnavailable(300_000);
+      if (isCatalogBootstrapRoute) {
+        markApiBackendUnavailable(120_000, true);
+      }
       return null;
     }
 
-    if (
-      res.status === 404 &&
-      (!contentType.includes('application/json') ||
-        input === '/api/bootstrap' ||
-        input === '/api/db/products' ||
-        input === '/api/db/categories' ||
-        input === '/api/db/brands')
-    ) {
-      markApiBackendUnavailable(300_000);
+    if (res.status === 404 && (!contentType.includes('application/json') || isCatalogBootstrapRoute)) {
+      if (isCatalogBootstrapRoute) {
+        markApiBackendUnavailable(120_000, true);
+      }
       return null;
+    }
+
+    if (res.ok && contentType.includes('application/json')) {
+      resetApiBackendAvailability();
     }
 
     return res;
